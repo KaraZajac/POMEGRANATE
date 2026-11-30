@@ -1,0 +1,78 @@
+# Plan
+
+POMEGRANATE is a Flipper One–native Wi-Fi security platform (red and blue), built from the
+ground up against [FlipperOneEmu](https://github.com/KaraZajac/FlipperOneEmu) so it can be
+developed with no hardware. Milestones are rough and in order; the earliest ones come first
+because everything else is tested on them.
+
+Legend: ☐ not started · ◐ in progress · ☑ done
+
+## M0: Shape and ground rules ◐
+- ☑ Repo, README, license (BSD-3), this plan.
+- ☐ Architecture note (`docs/ARCHITECTURE.md`): the core service's API, the role model, the
+      firewall zones, how a module registers.
+- ☐ The engagement model (`docs/ENGAGEMENT.md`): what a scope is (BSSIDs / SSIDs / networks /
+      clients, allow and deny), how the log is written, what a report contains.
+- ☐ Decide the stack: Python for the core service and glue (matches the emulator's tooling
+      and FlipCTL `.fap.py` apps), with Rust left open for hot paths (frame parsing); the
+      panel app a FlipCTL app, the web UI served by the core.
+- ☐ Decide, per feature, what POMEGRANATE implements itself vs. drives through a standard
+      Linux tool (`hostapd`, `wpa_supplicant`, `hcxdumptool`, `mdk4`, `bettercap`): the stack
+      is the native foundation; the orchestration, logic and UI are ours.
+
+## M1: The emulator can carry it (in FlipperOneEmu) ☐
+The MT7921 model already does station, monitor and SDR modes. POMEGRANATE needs more, and it
+lands in FlipperOneEmu (BSD-3, public):
+- ☐ Access-point mode: the chip beacons a network, clients associate, traffic flows.
+- ☐ Frame injection / TX of management frames (deauth, probe/association responses), so both
+      the red attacks and the blue detectors have something to act on.
+- ☐ Simulated client devices in the airspace: phones and laptops that probe, join open or
+      known networks, carry traffic, drop on deauth and re-handshake — with realistic quirks
+      (MAC randomisation, no-name probing on modern phones).
+- ☐ Two emulated Flipper Ones share one airspace (extend `scripts/` air model), so red on one
+      and blue on the other see each other.
+
+## M2: The core service (`pomegranated`) ☐
+- ☐ Owns the interfaces and assigns roles (uplink / management / audit / target); brings them
+      up accordingly.
+- ☐ Holds the engagement scope; exposes one API (local socket + HTTP); everything is a client.
+- ☐ Firewall zones per role: rogue-AP clients and target networks can never reach management.
+- ☐ Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G
+      failover) — needed for MITM flows.
+- ☐ The engagement log: every action and capture, time- and (modem) position-stamped.
+
+## M3: Recon (feeds red and blue) ☐
+- ☐ Monitor-mode survey across 2.4 / 5 / 6 GHz: access points, clients, probe requests, with
+      signal and channel; our own parser, Kismet-style.
+- ☐ The live picture the UIs and every other module read from.
+
+## M4: Red modules ☐
+- ☐ Rogue access point (MANA-style: answer broadcast and directed probes), scope-gated.
+- ☐ Handshake (4-way) and PMKID capture → crackable formats, off-device cracking.
+- ☐ Captive / evil portal (DNS + web) with an internet path behind it.
+- ☐ Deauthentication, scope-gated and logged.
+- ☐ Enterprise evil twin (802.1X/EAP): does the client check the server cert; capture the
+      identity/hash if it does not.
+- ☐ WPA3 transition-mode downgrade test.
+
+## M5: Blue modules ☐
+- ☐ Detect rogue / evil-twin access points (duplicate SSID/BSSID, signal and fingerprint
+      anomalies), deauth floods, Karma/MANA responders, Pineapple-like behaviour.
+- ☐ Alerts on the device's screen; shares the recon picture with the red side.
+
+## M6: The two clients ☐
+- ☐ FlipCTL panel app: start/stop, the live picture, captures and alerts, on the screen.
+- ☐ Web UI served by the core: the deep work (scope editing, portal design, captures, report).
+- ☐ Report generation from the engagement log.
+
+## M7: The wired side ☐
+- ☐ Two-port inline bridge (a device and its wall port), for 802.1X / NAC-bypass testing.
+- ☐ Wired recon: LLDP / CDP, DHCP, VLAN discovery, reachability.
+
+## M8: Packaging ☐
+- ☐ Ship as a FlipCTL app; if the catalogue will not carry offensive tooling, our own channel.
+- ☐ Install/first-run: accept authorization terms, set the engagement.
+
+## Not now
+- The SDR module and Bluetooth as further audit sources (keep the module API open to them).
+- Anything needing hardware we cannot emulate yet.

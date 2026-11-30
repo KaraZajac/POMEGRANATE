@@ -1,0 +1,21 @@
+# regenerable / large / local
+build/
+dist/
+captures/
+engagements/
+*.pcap
+*.pcapng
+*.cap
+*.hccapx
+*.22000
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# editor / os
+.vscode/
+*.swp
+.DS_Store

@@ -1,0 +1,110 @@
+# POMEGRANATE
+
+A Flipper One–native Wi-Fi security platform: reconnaissance, rogue–access-point and
+client attacks, and the detection of all of them — run from the device's own screen or a
+web UI. Red and blue in one tool.
+
+It is built from the ground up for the [Flipper One](https://flipper.net/pages/flipper-one)
+(a Rockchip RK3576 running Flipper OS, mainline-Linux Debian), around the hardware the
+device actually has: the MediaTek MT7921 Wi-Fi 6E radio (2.4 / 5 / 6 GHz), two Gigabit
+Ethernet ports, an M.2 5G modem, USB, and the GPIO header. It stands on Linux's own
+wireless stack — nl80211 / mac80211, `hostapd`, `wpa_supplicant` — not on any vendor's
+closed firmware.
+
+## The name
+
+A pomegranate is a grenade: the weapon took its name from the Old French *(pomme)
+grenade*, the fruit, for its shape and its scatter of seeds. Hak5's Wi-Fi *Pineapple* is
+the same grenade joke in another fruit. POMEGRANATE is **not** a port of the Pineapple —
+its PineAP engine is closed source — but a clean-room tool of our own, designed for
+hardware the Pineapple never had.
+
+## The idea
+
+The Flipper One is a networking multi-tool with several radios and ports at once. Flipper's
+own demo ran two Ethernet uplinks, a 5G modem, two LANs, VPN tunnels and a Wi-Fi access
+point together in about 400 MB of RAM. POMEGRANATE treats every interface as a role you
+assign for an engagement, rather than one fixed job:
+
+| Interface | Default role | Other roles |
+|---|---|---|
+| 5G modem (M.2) | Internet uplink | — |
+| Ethernet 1 | Management (web UI, SSH) | Target LAN for wired recon |
+| Ethernet 2 | Wired internet (preferred over 5G when it has a link) | Target LAN; or an inline tap paired with port 1 |
+| Wi-Fi (MT7921) | Audit radio: recon, rogue AP, capture | Wi-Fi uplink when not auditing |
+| USB-C | Management (the device's USB network has its own DHCP) | — |
+| USB Wi-Fi adapter(s) | Extra audit radios | A management access point for your phone |
+
+So the usual engagement layout — 5G for internet, one wired port for management, the other
+for a hard-wired uplink or a target LAN, and the Wi-Fi free for the audit — is one
+configuration among several, not baked in.
+
+## Red and blue, from the start
+
+The same radio survey feeds both sides.
+
+**Red** — rogue access point (MANA-style, answering probed and broadcast networks), handshake
+and PMKID capture, captive-portal / evil-portal flows, scope-gated deauthentication,
+enterprise (802.1X/EAP) evil twins that test whether a client validates the server
+certificate and leaks a crackable identity/hash, and WPA3 transition-mode downgrade.
+
+**Blue** — detection of all of the above in the air around you: rogue and evil-twin access
+points, deauthentication floods, Karma/MANA-style responders, and Pineapple-like behaviour,
+with alerts on the device's screen. It is a sibling of the counter-surveillance work
+([VIGIL](https://github.com/KaraZajac), Rayhunter) and can run alongside them.
+
+Modern reality shapes the priorities: classic Karma is mostly dead (phones no longer probe
+saved networks by name and they randomise MACs), so the weight is on enterprise evil twins,
+PSK strength from captured material, WPA3 downgrade, and guest-network / captive-portal
+isolation testing.
+
+## Scope and evidence
+
+POMEGRANATE acts only within a defined engagement. Every run has a **scope** — the BSSIDs,
+SSIDs, networks and clients it is allowed to touch — and the attack modules refuse targets
+outside it. Every action is logged, and captures are stamped with time and, where the modem
+gives a fix, position (the engagement log is what a client's report is built from). This is
+not a safety veneer; it is how a professional wireless tool is expected to work.
+
+**Authorized use only.** This is tooling for authorized penetration testing and defensive
+research. Transmitting, deauthenticating, or impersonating networks you do not own or have
+written permission to test is illegal in most jurisdictions. You are responsible for staying
+within your authorization and your local radio regulations.
+
+## Architecture
+
+```
+            ┌────────────── panel app (FlipCTL, on the screen) ──────────────┐
+            │                                                                 │
+   web UI ──┼──► pomegranated (core service) ──► modules ──► Linux wireless   │
+            │       · owns the interfaces + their roles      stack (nl80211,  │
+            │       · holds the engagement scope             mac80211,        │
+            │       · one API; everything else is a client   hostapd, …)      │
+            │       · firewall zones per role                                 │
+            └─────────────────────────────────────────────────────────────────┘
+```
+
+One core service owns the interfaces, their roles, the scope and the firewall zones, and
+exposes a single API. Each feature — recon, rogue AP, portal, capture, deauth, MITM, and the
+blue-side detectors — is a module behind that API. The on-device panel app and the web UI are
+both just clients of it, so the device works standalone and the browser is for the deep work.
+
+## Emulator
+
+POMEGRANATE is developed against **[FlipperOneEmu](https://github.com/KaraZajac/FlipperOneEmu)**,
+the QEMU Flipper One, so the whole thing can be built and tested with no hardware. The
+emulator work this needs — the MT7921's access-point mode and frame injection, and simulated
+client devices that probe, join, drop on deauth and handshake like real phones and laptops —
+lands in FlipperOneEmu (it already models the chip's station, monitor and SDR modes). Two
+emulated Flipper Ones can then share one simulated airspace: one running POMEGRANATE's red
+side, the other its blue side, each testing the other.
+
+## Status
+
+Scaffolding. Nothing works yet — this commit is the project's shape and plan. See
+[PLAN.md](PLAN.md) for the order of work.
+
+## License
+
+BSD-3-Clause ([LICENSE](LICENSE)). The Linux wireless tools it builds on keep their own
+licenses and are not part of this repository.
