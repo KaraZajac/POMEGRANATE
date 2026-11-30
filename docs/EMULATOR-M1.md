@@ -1,0 +1,66 @@
+# M1: making the emulator carry POMEGRANATE
+
+POMEGRANATE is developed against [FlipperOneEmu](https://github.com/KaraZajac/FlipperOneEmu).
+This note breaks down the emulator work M1 needs. **The code lands in FlipperOneEmu** (BSD-3),
+not here; this is the shared record of what and in what order.
+
+## Where the emulator is today
+
+FlipperOneEmu's MT7921 model (`qemu/hw/arm/flipper_one/mt7921.c`) models the chip as a
+**station**. The "air" it hears — nearby access points (open / WPA2 / WPA3, on 2.4 and 5 GHz,
+with real auth, association and 4-way handshakes) and, in monitor mode, a handful of client
+devices at work — is simulated **in C, inside one QEMU instance** (`AIR_STAS = 5` hardcoded
+clients). The device joins those APs; it does not run one. Two emulated Flippers cannot hear
+each other, because each has its own private air.
+
+That station model is well tested (the `--wifi` checks, the handshakes) and stays as it is.
+M1 adds the new capability **alongside** it, opt-in, so none of that regresses.
+
+## The shape: a shared Wi-Fi air over a socket
+
+Follow the LoRa and cell precedent exactly. The LoRa module has an `air` chardev
+(`qemu_chr_fe_write_all` to transmit, receive handlers to hear), and `scripts/lora_air.py` is
+the medium: it connects to each device's `lora-air.sock`, relays every packet to the others
+that are listening, and hosts simulated participants (the mesh bot and repeater). The Wi-Fi
+air is the same idea for 802.11.
+
+- **A `wifi-air` chardev** on the MT7921 model, wired by the launcher (`--wifi-air`, and a
+  `mt7921.air=` global), opt-in. When it is set, the chip's transmit path also writes each
+  802.11 frame to the socket, and frames read from the socket are injected into the chip's
+  receive path as if heard on its current channel.
+- **A simple framing** per frame: band, channel, rate/MCS, signal (RCPI/dBm), then the raw
+  802.11 frame. (The receive path already builds an RXD of this shape; the transmit path
+  already carries a TXD with the frame.)
+- **`scripts/wifi_air.py`**, the medium: connects to one or more devices' `wifi-air.sock`
+  (`-n NAME -n NAME2`, like `lora_air.py`), relays every frame to the other participants on
+  the same channel, and hosts simulated client devices. Decodes frames for a readable log.
+
+## Increments, in order
+
+1. **The shared air socket.** The `wifi-air` chardev, the framing, the launcher wiring, and
+   `scripts/wifi_air.py` as a bare relay. Test: one device, the script injects a beacon on the
+   device's channel and the device's scan/monitor sees it; a frame the device sends reaches
+   the script. *(First increment.)*
+2. **Reactive client devices in `wifi_air.py`.** Participants that probe, join an open or
+   WPA2 network in the air, carry a little traffic, drop when deauthenticated and re-handshake,
+   with MAC randomisation and modern no-name probing. These are the shared-air equivalent of
+   the in-C `air_stas[]`.
+3. **Device as an access point.** Teach the model the mt76 / mac80211 AP path — the MCU
+   commands `mt7921` sends to start a BSS, offload the beacon, and add a station record — so
+   `hostapd` on the guest makes the chip beacon POMEGRANATE's SSID into the air and accept
+   associations. The biggest piece.
+4. **Injection / arbitrary transmit.** Management frames from a monitor or AP interface
+   (deauthentication above all) go into the air. Mostly falls out of (1); this is the hook the
+   red deauth module and the rogue-AP responder need, and what the blue detectors watch for.
+5. **Two Flippers, red against blue.** With the air shared, one device's rogue AP and deauth
+   and another's monitor-mode detection meet through the medium with nothing more. A check:
+   red raises a rogue AP and a deauth flood; blue flags both.
+
+## What this unblocks in POMEGRANATE
+
+- Increment 1–2 → the **recon** module (M3) and the **blue detectors** (M5) can be built and
+  tested against a populated air.
+- Increment 3–4 → the **rogue AP**, **capture**, **portal**, **deauth** and **evil-twin**
+  modules (M4).
+- Increment 5 → the headline demo: two emulated Flipper Ones, one attacking, one detecting,
+  no hardware.
