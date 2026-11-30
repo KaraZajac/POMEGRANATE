@@ -9,9 +9,9 @@ Legend: ☐ not started · ◐ in progress · ☑ done
 
 ## M0: Shape and ground rules ◐
 - ☑ Repo, README, license (BSD-3), this plan.
-- ☐ Architecture note (`docs/ARCHITECTURE.md`): the core service's API, the role model, the
+- ☑ Architecture note (`docs/ARCHITECTURE.md`): the core service's API, the role model, the
       firewall zones, how a module registers.
-- ☐ The engagement model (`docs/ENGAGEMENT.md`): what a scope is (BSSIDs / SSIDs / networks /
+- ☑ The engagement model (`docs/ENGAGEMENT.md`): what a scope is (BSSIDs / SSIDs / networks /
       clients, allow and deny), how the log is written, what a report contains.
 - ☐ Decide the stack: Python for the core service and glue (matches the emulator's tooling
       and FlipCTL `.fap.py` apps), with Rust left open for hot paths (frame parsing); the
