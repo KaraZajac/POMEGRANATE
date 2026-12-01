@@ -43,10 +43,18 @@ air is the same idea for 802.11.
    beacon). `scripts/wifi_air_check.py` verifies both directions on a running device: the
    medium's beacon is heard by a monitor on its channel, and a frame the chip transmits
    reaches the medium. PASS (105 s); `linux_check` unchanged.
-2. **Reactive client devices in `wifi_air.py`.** Participants that probe, join an open or
-   WPA2 network in the air, carry a little traffic, drop when deauthenticated and re-handshake,
-   with MAC randomisation and modern no-name probing. These are the shared-air equivalent of
-   the in-C `air_stas[]`.
+2. **Reactive client devices in `wifi_air.py`. — Done** (FlipperOneEmu `3eaf8e9`, bring-up
+   log 151). The medium's test beacon became an AP participant that answers probes and runs
+   open-system authentication and association, and a few client participants that probe with
+   randomised MACs and no network name (as phones do now), join the open test network under a
+   stable identity MAC, carry a little traffic, scan in the background, and drop and
+   re-handshake when deauthenticated — each naming what it is (Phone/Laptop/Tablet) in its WPS
+   element, the shared-air equivalent of the in-C `air_stas[]`. `scripts/wifi_air_check.py`
+   verifies, end to end on a running chip (the scan's `DROP_OTHER_UC` cleared as FlipCTL's
+   monitor claim does, so unicast between other stations is heard), that the clients populate
+   the air and that a deauthentication at one makes it handshake back in while the others keep
+   their link. PASS (113 s); `linux_check` untouched (no C change, no QEMU rebuild). A WPA2
+   join with a captured 4-way handshake can follow once the device itself is an AP (3).
 3. **Device as an access point.** Teach the model the mt76 / mac80211 AP path — the MCU
    commands `mt7921` sends to start a BSS, offload the beacon, and add a station record — so
    `hostapd` on the guest makes the chip beacon POMEGRANATE's SSID into the air and accept
