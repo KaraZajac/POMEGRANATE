@@ -112,8 +112,11 @@ their roles, holds the engagement scope (allow/deny, deny-wins, fail-closed), an
 API over two transports: a local Unix socket and HTTP bound to the management interface only,
 with a first-run token gating every state-changing call. It puts each interface in an
 nftables firewall zone by its role (default-drop; a client or target network can never reach
-management). `pomctl` is its first client. It runs and is tested inside the emulated Flipper
-One, no hardware needed. See [docs/CORE.md](docs/CORE.md).
+management), and routes a rogue AP's clients out through whichever uplink is up — wired
+preferred over the 5G modem — turning on forwarding and letting the kernel fail over by route
+metric, the path out that the firewall's NAT completes. `pomctl` is its first client. It runs
+and is tested inside the emulated Flipper One, no hardware needed. See
+[docs/CORE.md](docs/CORE.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

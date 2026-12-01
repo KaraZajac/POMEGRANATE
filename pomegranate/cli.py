@@ -85,6 +85,22 @@ def _print(cmd, resp):
         for z in ("mgmt", "uplink", "clients", "target"):
             members = resp.get("zones", {}).get(z) or []
             print(f"  {z:<8} {', '.join(members) or '-'}")
+    elif cmd == "uplink":
+        avail = "" if resp.get("available") else " (ip not found)"
+        print(f"uplink: forwarding "
+              f"{'on' if resp.get('forward') else 'off'}{avail}")
+        active = resp.get("active")
+        ups = resp.get("uplinks") or []
+        for u in ups:
+            mark = "*" if u["name"] == active else " "
+            state = "up" if u["live"] else "down"
+            print(f"  {mark} {u['name']:<10} {u['kind']:<8} {state:<4}  "
+                  f"metric {u['metric']}")
+        if not ups:
+            print("  (no uplink interfaces)")
+        sel = resp.get("selected")
+        if sel and sel != active:
+            print(f"  kernel egress now: {sel}")
     elif cmd == "log":
         for row in resp["log"]:
             extra = {k: v for k, v in row.items()
@@ -124,6 +140,8 @@ def _request(args):
         return "token", {}
     if c == "firewall":
         return "firewall", {}
+    if c == "uplink":
+        return "uplink", {}
     return "status", {}
 
 
@@ -145,6 +163,8 @@ def _build_parser():
     fw = sub.add_parser("firewall", help="the firewall zones and their status")
     fw.add_argument("--ruleset", action="store_true",
                     help="print the nftables ruleset instead of the summary")
+    sub.add_parser("uplink",
+                   help="the uplinks, their preference, and the routing")
     sub.add_parser("interfaces", aliases=["if"],
                    help="the interfaces and their roles")
     sr = sub.add_parser("set-role", help="assign a role to an interface")

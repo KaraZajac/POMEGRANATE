@@ -187,6 +187,17 @@ def nft(con, args, timeout=20):
     return con.run(f"sudo nft {args} 2>&1", timeout) or []
 
 
+def ip(con, args, timeout=20):
+    """run ``ip @args`` in the guest (as root); return the output lines"""
+    return con.run(f"sudo ip {args} 2>&1", timeout) or []
+
+
+def ipfwd(con, timeout=10):
+    """net.ipv4.ip_forward in the guest, as a string ("0"/"1"), or '' """
+    out = con.run("cat /proc/sys/net/ipv4/ip_forward 2>/dev/null", timeout) or []
+    return out[0].strip() if out else ""
+
+
 def http_probe(con, addr, path="/health", timeout=20):
     """GET @path from @addr in the guest; return the HTTP status as an int, or
     the exception class name (e.g. 'ConnectionRefusedError') if it did not

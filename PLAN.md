@@ -49,8 +49,11 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       (Increment 4: nftables zones MGMT/UPLINK/CLIENTS/TARGET from the roles, default-drop,
       CLIENTS→UPLINK NATed for the MITM path, CLIENTS/TARGET→MGMT dropped; owned by the core,
       rebuilt on a role change.)
-- ☐ Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G
-      failover) — needed for MITM flows.
+- ☑ Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G
+      failover) — needed for MITM flows. (Increment 5: IP forwarding while a live uplink
+      exists, and a default-route metric per uplink — wired before 5G before Wi-Fi — so the
+      preferred live one carries the traffic and the kernel fails over on its own; owned by
+      the core, rebuilt on a role change, reported by the `uplink` op.)
 - ◐ The engagement log: every action and capture, time- and (modem) position-stamped.
       (Increment 2: the append-only, time-stamped log — the engagement opening/close and every
       scope edit; module actions, captures and the GNSS position stamp fill in as those land.)

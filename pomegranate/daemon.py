@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 
-from . import __version__, firewall, interfaces
+from . import __version__, firewall, interfaces, uplink
 from . import engagement as eng
 from . import engagementlog
 from . import roles as roles_mod
@@ -43,6 +43,9 @@ class Daemon:
         self._http_lock = threading.Lock()
         self._fw = {"available": firewall.available(), "applied": False,
                     "zones": {}, "error": None}
+        self._up = {"available": uplink.available(), "applied": False,
+                    "active": None, "forward": False, "orig_forward": None,
+                    "error": None}
 
     # --- request handlers: (self, req) -> reply dict -------------------
 
@@ -54,7 +57,10 @@ class Daemon:
                 "uptime": round(time.time() - self.started, 3),
                 "sock": self.sock, "state_dir": self.state_dir,
                 "http": self._http_addrs(), "token_set": bool(self.token),
-                "firewall": dict(self._fw)}
+                "firewall": dict(self._fw),
+                "uplink": {"available": self._up["available"],
+                           "active": self._up["active"],
+                           "forward": self._up["forward"]}}
 
     def h_token(self, req):
         """the API token (a gated op: only an authenticated caller gets it)"""
@@ -66,6 +72,12 @@ class Daemon:
         return {"ok": True, "available": self._fw["available"],
                 "applied": self._fw["applied"], "zones": zones,
                 "error": self._fw["error"], "ruleset": firewall.ruleset(zones)}
+
+    def h_uplink(self, req):
+        """the uplinks, their preference, and the live routing picture"""
+        rep = uplink.report(self.state_dir)
+        rep["ok"] = True
+        return rep
 
     def h_interfaces(self, req):
         roles = roles_mod.Roles(self.state_dir)
@@ -89,6 +101,7 @@ class Daemon:
         now = roles.of(name)
         applied = roles_mod.apply(name, now)
         self._rebuild_firewall()            # zone membership changed
+        self._rebuild_uplink()              # uplink set / preference changed
         if roles_mod.MANAGEMENT in (was, now):
             # the set of management addresses changed; move the HTTP listener.
             # Off the request thread, so an HTTP caller never shuts down the
@@ -162,6 +175,7 @@ class Daemon:
         "status": h_status,
         "token": h_token,
         "firewall": h_firewall,
+        "uplink": h_uplink,
         "interfaces": h_interfaces,
         "set-role": h_set_role,
         "engagement": h_engagement,
@@ -176,7 +190,7 @@ class Daemon:
     # Ops that need no authentication: read-only and non-secret. Everything
     # else — role and engagement changes, and the token itself — is gated, so
     # a new op is closed to unauthenticated callers until it is listed here.
-    OPEN_OPS = frozenset({"ping", "status", "firewall", "interfaces",
+    OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "interfaces",
                           "engagement", "engagement.log", "scope.check"})
 
     def handle(self, req, authenticated=False):
@@ -213,6 +227,7 @@ class Daemon:
         self._install_signals()
         self._ensure_token()
         self._rebuild_firewall()
+        self._rebuild_uplink()
         self._rebind_http()
         sys.stderr.write(f"pomegranated {__version__} listening on "
                          f"{self.sock}\n")
@@ -261,6 +276,8 @@ class Daemon:
         self._stop_http()
         if self._fw["available"]:
             firewall.flush()                # leave no stale rules behind
+        if self._up["available"] and self._up["orig_forward"] is not None:
+            uplink.set_forward(self._up["orig_forward"] == "1")   # restore
         try:
             os.unlink(self.sock)
         except OSError:
@@ -283,6 +300,27 @@ class Daemon:
             sys.stderr.write(f"pomegranated: firewall apply failed: "
                              f"{res['error']}\n")
             sys.stderr.flush()
+
+    # --- the uplink path, rebuilt when a role changes ------------------
+
+    def _rebuild_uplink(self):
+        """turn on the forwarding path for a rogue AP's clients: IP forwarding
+        while a live uplink exists, and a default-route metric per uplink so the
+        preferred live one carries the traffic and the kernel fails over by
+        itself. The original ip_forward is saved on first use and restored on a
+        clean stop."""
+        ranked = uplink.uplinks(self.state_dir)
+        p = uplink.plan(ranked)
+        self._up["active"] = p["active"]
+        if not self._up["available"]:
+            self._up["error"] = "ip not found"
+            return
+        if self._up["orig_forward"] is None:
+            self._up["orig_forward"] = uplink.read_forward()
+        uplink.set_forward(p["forward"])
+        self._up["forward"] = p["forward"]
+        uplink.apply_metrics(ranked)
+        self._up["applied"] = True
 
     # --- the token, minted at first run --------------------------------
 

@@ -108,6 +108,36 @@ With the management-only binding from increment 3, the isolation now holds two
 independent ways: the API binds to management addresses only, *and* the firewall
 drops the path from a client or target network.
 
+### Increment 5 — the uplink path
+
+A rogue AP's clients reach the internet through an uplink, so a man-in-the-middle
+flow has a real path out. The firewall already accepts and masquerades
+`CLIENTS -> UPLINK` (increment 4); this increment adds the routing half the core
+owns.
+
+- **The uplink** (`pomegranate/uplink.py`): the core turns on IP forwarding while
+  a live uplink exists, and gives each uplink's default route a **metric** by
+  preference — a wired port before the 5G modem before a Wi-Fi uplink (the role
+  table in ARCHITECTURE.md) — so the preferred, live uplink carries the traffic.
+  Failover is then the kernel's own: a route on a down link is not used, and the
+  next uplink's (higher-metric) route takes over at once, with no daemon in the
+  loop. Acquiring an uplink's address and gateway — DHCP on a wired port, the
+  modem's own connection for 5G — is the layer above this one; the core
+  arbitrates over whatever default routes those put in place.
+- **Owned by the core** (`daemon.py`): the uplink is rebuilt at startup and on
+  every role change; the live picture — which uplink carries traffic now — is
+  recomputed on demand, so a carrier drop is reflected at once, even between
+  rebuilds. `ip_forward` is saved on first use and restored on a clean stop.
+  Reported by `status` and a read-only `uplink` op; without `ip` the core reports
+  the uplink unavailable and carries on.
+- **`pomctl uplink`**: the uplinks, their preference and metric, which one is
+  active, and the interface the kernel egresses now.
+
+IPv4 for now, to match the firewall's one table. A netlink watch that re-applies
+the metrics when an uplink appears or leaves mid-run — rather than on the next
+role change — is a later refinement; the kernel already fails the data path over
+on its own.
+
 ## Running it
 
 From a checkout, without installing (the `bin/` shims set `PYTHONPATH`):
@@ -118,6 +148,7 @@ bin/pomctl status
 bin/pomctl interfaces
 bin/pomctl set-role wlan0 audit
 bin/pomctl firewall                        # the zones, and whether nft applied them
+bin/pomctl uplink                          # the uplinks, their preference, and routing
 bin/pomctl engagement-open --name "Acme audit" --operator you --client Acme --authz SOW-7
 bin/pomctl scope-add allow ssid "Acme-*"
 bin/pomctl scope-check ssid Acme-Guest     # IN SCOPE: allowed by ssid rule 'Acme-*'
@@ -137,6 +168,7 @@ Fast host-side unit checks (no emulator, under a second each):
 python3 tests/scope_unit.py     # the scope and engagement logic
 python3 tests/http_unit.py      # the token, the auth gate, an HTTP round-trip
 python3 tests/firewall_unit.py  # the role -> zone mapping and the nft ruleset
+python3 tests/uplink_unit.py    # the uplink ranking, route metrics, forwarding switch
 ```
 
 And end to end against the emulator — each boots a Flipper One in FlipperOneEmu, ships this
@@ -148,6 +180,7 @@ python3 tests/core_check.py     # the service, the API, interface discovery, the
 python3 tests/scope_check.py    # the engagement, the scope decisions, the log, persistence
 python3 tests/http_check.py     # the HTTP transport bound to management, the token gate
 python3 tests/firewall_check.py # the nftables zones: default-drop, NAT path, isolation
+python3 tests/uplink_check.py   # the uplink path: preference, metrics, forwarding, failover
 ```
 
 Run the device checks one at a time: each boots its own Flipper One, and
@@ -159,6 +192,6 @@ library only; each device is torn down afterwards unless you pass `--keep`.
 
 ## Next
 
-- Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G failover).
 - Fill in the log: module starts and stops, every transmit and target, captures by content
-  hash, and the GNSS position stamp once the core reads the modem's fix.
+  hash, and the GNSS position stamp once the core reads the modem's fix. This is the last of
+  M2, and it fills in as the modules that transmit and capture land (M3 onward).
