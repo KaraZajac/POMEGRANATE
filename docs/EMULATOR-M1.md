@@ -55,10 +55,17 @@ air is the same idea for 802.11.
    the air and that a deauthentication at one makes it handshake back in while the others keep
    their link. PASS (113 s); `linux_check` untouched (no C change, no QEMU rebuild). A WPA2
    join with a captured 4-way handshake can follow once the device itself is an AP (3).
-3. **Device as an access point.** Teach the model the mt76 / mac80211 AP path — the MCU
-   commands `mt7921` sends to start a BSS, offload the beacon, and add a station record — so
-   `hostapd` on the guest makes the chip beacon POMEGRANATE's SSID into the air and accept
-   associations. The biggest piece.
+3. **Device as an access point. — Done** (FlipperOneEmu `88f4823`, bring-up log 152). The
+   mt76 / mac80211 AP path: a `BSS_INFO_UPDATE` with a `BCN_CONTENT` element offloads the
+   beacon to the firmware (behind a TX descriptor), which the model keeps and puts on the
+   shared air on the BSS's channel every 100 TU; a frame to the AP's BSSID is now received
+   whether or not the chip is sniffing, and the host's answers go out on the AP's channel. So
+   a host AP on the chip (`hostapd`, or `wpa_supplicant`'s AP mode — hostapd is not in the
+   image, the driver path is the same) beacons the SSID into the air and takes clients; the
+   association is the host's (`STA_REC_UPDATE` is only acknowledged). `scripts/wifi_ap_check.py`
+   verifies it end to end: an open AP on the chip, and the medium's client joins through the
+   host (`iw station dump`, `wpa_cli` `[ASSOC]`), its association request and the host's
+   response on the air. PASS (89 s); `wifi_air_check` and `linux_check` unchanged.
 4. **Injection / arbitrary transmit.** Management frames from a monitor or AP interface
    (deauthentication above all) go into the air. Mostly falls out of (1); this is the hook the
    red deauth module and the rogue-AP responder need, and what the blue detectors watch for.
