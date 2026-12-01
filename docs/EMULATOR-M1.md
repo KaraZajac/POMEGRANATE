@@ -66,12 +66,27 @@ air is the same idea for 802.11.
    verifies it end to end: an open AP on the chip, and the medium's client joins through the
    host (`iw station dump`, `wpa_cli` `[ASSOC]`), its association request and the host's
    response on the air. PASS (89 s); `wifi_air_check` and `linux_check` unchanged.
-4. **Injection / arbitrary transmit.** Management frames from a monitor or AP interface
-   (deauthentication above all) go into the air. Mostly falls out of (1); this is the hook the
-   red deauth module and the rogue-AP responder need, and what the blue detectors watch for.
-5. **Two Flippers, red against blue.** With the air shared, one device's rogue AP and deauth
-   and another's monitor-mode detection meet through the medium with nothing more. A check:
-   red raises a rogue AP and a deauth flood; blue flags both.
+4. **Injection / arbitrary transmit. — Done** (FlipperOneEmu `8e347a5` and earlier). The
+   transmit path tees every 802.11 frame the chip sends onto the shared air (`wifi_tx`), so
+   management frames injected from a monitor or AP interface — deauthentication above all — go
+   into the air with nothing more. `wifi_air_check` (increment 2) already injects a deauth at a
+   client from the monitor and watches it drop and handshake back in; `wifi_redblue_check`
+   (increment 5) floods them. This is the hook the red deauth module and the rogue-AP responder
+   need, and what the blue detectors watch for.
+5. **Two Flippers, red against blue. — Done** (FlipperOneEmu `8e347a5`, bring-up log 153). With
+   the air shared, one device's rogue AP and deauth flood and another's monitor-mode detection
+   meet through the medium with nothing more — and it needed no new model code.
+   `scripts/wifi_redblue_check.py`: two devices on `--wifi-air` (so neither has a synthetic air
+   of its own), joined by one bare-relay medium; red injects from a monitor a rogue AP's beacons
+   (POMEGRANATE-EVIL) and a broadcast deauthentication flood; blue, in monitor mode on channel
+   6, flags both — the rogue beacon in its `bss`, ≥ 20 deauth frames from the spoofed BSSID.
+   PASS (140 s). The headline: two emulated Flipper Ones, one attacking, one detecting, no
+   hardware.
+
+**M1 is done** — all five increments. The emulator carries POMEGRANATE: a populated, reactive
+shared air, the device as an access point, frame injection, and two Flippers meeting on it red
+against blue. The core service (M2) and the modules (M3 recon, M4 red, M5 blue) are built and
+tested against it from here, no hardware needed.
 
 ## What this unblocks in POMEGRANATE
 

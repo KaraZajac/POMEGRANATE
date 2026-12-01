@@ -20,17 +20,21 @@ Legend: ☐ not started · ◐ in progress · ☑ done
       Linux tool (`hostapd`, `wpa_supplicant`, `hcxdumptool`, `mdk4`, `bettercap`): the stack
       is the native foundation; the orchestration, logic and UI are ours.
 
-## M1: The emulator can carry it (in FlipperOneEmu) ☐
+## M1: The emulator can carry it (in FlipperOneEmu) ☑
 The MT7921 model already does station, monitor and SDR modes. POMEGRANATE needs more, and it
-lands in FlipperOneEmu (BSD-3, public):
-- ☐ Access-point mode: the chip beacons a network, clients associate, traffic flows.
-- ☐ Frame injection / TX of management frames (deauth, probe/association responses), so both
-      the red attacks and the blue detectors have something to act on.
-- ☐ Simulated client devices in the airspace: phones and laptops that probe, join open or
-      known networks, carry traffic, drop on deauth and re-handshake — with realistic quirks
-      (MAC randomisation, no-name probing on modern phones).
-- ☐ Two emulated Flipper Ones share one airspace (extend `scripts/` air model), so red on one
-      and blue on the other see each other.
+landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMULATOR-M1.md`.
+- ☑ A shared Wi-Fi air over a socket (`run --wifi-air`, `scripts/wifi_air.py`), so emulated
+      Flipper Ones hear each other — the unlock everything below rests on (log 150).
+- ☑ Access-point mode: the chip beacons a network (the firmware's offloaded beacon put on the
+      air), clients associate through the host, traffic flows (log 152).
+- ☑ Frame injection / TX of management frames (deauth, probe/association responses): the
+      transmit path tees every frame onto the air, so both the red attacks and the blue
+      detectors have something to act on (logs 150–153).
+- ☑ Simulated client devices in the airspace: phones and laptops that probe, join open
+      networks, carry traffic, drop on deauth and re-handshake — with MAC randomisation and
+      no-name probing, named by their WPS element (log 151).
+- ☑ Two emulated Flipper Ones share one airspace, so red on one (rogue AP + deauth flood) and
+      blue on the other (monitor-mode detection) see each other (log 153).
 
 ## M2: The core service (`pomegranated`) ☐
 - ☐ Owns the interfaces and assigns roles (uplink / management / audit / target); brings them
