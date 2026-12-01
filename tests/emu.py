@@ -198,6 +198,43 @@ def ipfwd(con, timeout=10):
     return out[0].strip() if out else ""
 
 
+def ship_text(con, text, name):
+    """write @text into the guest as /tmp/<name> (base64 over the console);
+    return its guest path"""
+    blob = base64.b64encode(text.encode()).decode()
+    con.run(f"rm -f /tmp/{name}.b64", 30)
+    for k in range(0, len(blob), 2000):
+        con.run(f"echo {blob[k:k + 2000]} >> /tmp/{name}.b64", 30)
+    con.run(f"base64 -d /tmp/{name}.b64 > /tmp/{name}", 30)
+    return f"/tmp/{name}"
+
+
+def wifi_iface(con):
+    """the MT7921's interface name (MAC-derived, e.g. wlx000ce7464f02)"""
+    out = con.run("ls /sys/class/ieee80211/phy0/device/net/ 2>/dev/null | "
+                  "head -1", 15) or []
+    return out[0].strip() if out and out[0].strip() else "wlan0"
+
+
+def add_monitor(con, iface="mon0", channel=None):
+    """put the MT7921 into monitor mode as @iface (as FlipCTL's wifi-monitor
+    claim does: NM off, phy down, a monitor vif up). Return True if it is up."""
+    w = wifi_iface(con)
+    cmd = (f"sudo rfkill unblock wifi; sudo nmcli dev set {w} managed no "
+           f"2>/dev/null; sudo ip link set {w} down; sudo iw phy phy0 interface "
+           f"add {iface} type monitor flags control otherbss 2>&1; sudo ip link "
+           f"set {iface} up; ")
+    if channel is not None:
+        cmd += f"sudo iw dev {iface} set channel {channel}; "
+    cmd += f"iw dev {iface} info | grep -o 'type monitor'"
+    return "type monitor" in (con.run(cmd, 60) or [])
+
+
+def set_channel(con, channel, iface="mon0"):
+    """tune the monitor @iface to @channel"""
+    con.run(f"sudo iw dev {iface} set channel {channel} 2>&1; echo done", 20)
+
+
 def http_probe(con, addr, path="/health", timeout=20):
     """GET @path from @addr in the guest; return the HTTP status as an int, or
     the exception class name (e.g. 'ConnectionRefusedError') if it did not

@@ -107,7 +107,7 @@ injection, reactive client devices, and two Flippers meeting red against blue (t
 [FlipperOneEmu](https://github.com/KaraZajac/FlipperOneEmu); see
 [docs/EMULATOR-M1.md](docs/EMULATOR-M1.md)).
 
-**M2 is under way** — the core service (`pomegranated`) owns the device's interfaces and
+**M2 — the core service — is built.** `pomegranated` owns the device's interfaces and
 their roles, holds the engagement scope (allow/deny, deny-wins, fail-closed), and serves one
 API over two transports: a local Unix socket and HTTP bound to the management interface only,
 with a first-run token gating every state-changing call. It puts each interface in an
@@ -117,6 +117,12 @@ preferred over the 5G modem — turning on forwarding and letting the kernel fai
 metric, the path out that the firewall's NAT completes. `pomctl` is its first client. It runs
 and is tested inside the emulated Flipper One, no hardware needed. See
 [docs/CORE.md](docs/CORE.md).
+
+**M3 is under way** — recon, the first module and the live picture the rest reads from.
+POMEGRANATE's own radiotap + 802.11 parser and a monitor-mode capture read the air — access
+points with their SSID, channel, band and security, and the device names clients leak; the
+cross-band channel-hopping survey and the live access-point / station tables follow. See
+[docs/RECON.md](docs/RECON.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 
