@@ -3,33 +3,44 @@
 """pomegranated — the POMEGRANATE core service.
 
 The single owner of the device's interfaces and their roles, the engagement
-scope, the firewall zones and the API. This increment implements the service
-itself, interface discovery, the role model, and the Unix-socket API that
-carries them. Everything else in POMEGRANATE is a client of this service.
+scope, the firewall zones and the API. It answers one API over two transports —
+a Unix socket for local tools, and HTTP bound to the management interface for
+remote clients — with a first-run token gating every state-changing call.
+Everything else in POMEGRANATE is a client of this service.
 """
 import argparse
+import hmac
+import http.server
 import json
 import os
+import secrets
 import signal
 import socket
 import sys
+import threading
 import time
 
 from . import __version__, interfaces
 from . import engagement as eng
 from . import engagementlog
 from . import roles as roles_mod
-from .api import recv_line, sock_path
+from .api import DEFAULT_HTTP_PORT, recv_line, sock_path
 
 
 class Daemon:
     """the core service: it answers the API, owns the role model"""
 
-    def __init__(self, sock=None, state_dir=roles_mod.DEFAULT_STATE_DIR):
+    def __init__(self, sock=None, state_dir=roles_mod.DEFAULT_STATE_DIR,
+                 http_port=DEFAULT_HTTP_PORT):
         self.sock = sock or sock_path()
         self.state_dir = state_dir
+        self.http_port = http_port
         self.started = time.time()
         self._srv = None
+        self.token = None
+        self.token_path = os.path.join(state_dir, "token")
+        self._http = []                 # (ip, server, thread) per mgmt address
+        self._http_lock = threading.Lock()
 
     # --- request handlers: (self, req) -> reply dict -------------------
 
@@ -39,7 +50,12 @@ class Daemon:
     def h_status(self, req):
         return {"ok": True, "version": __version__, "pid": os.getpid(),
                 "uptime": round(time.time() - self.started, 3),
-                "sock": self.sock, "state_dir": self.state_dir}
+                "sock": self.sock, "state_dir": self.state_dir,
+                "http": self._http_addrs(), "token_set": bool(self.token)}
+
+    def h_token(self, req):
+        """the API token (a gated op: only an authenticated caller gets it)"""
+        return {"ok": True, "token": self.token}
 
     def h_interfaces(self, req):
         roles = roles_mod.Roles(self.state_dir)
@@ -55,13 +71,19 @@ class Daemon:
         if not name or not role:
             return {"ok": False, "error": "iface and role are required"}
         roles = roles_mod.Roles(self.state_dir)
+        was = roles.of(name)
         try:
             roles.set(name, role)
         except ValueError as e:
             return {"ok": False, "error": str(e)}
-        applied = roles_mod.apply(name, roles.of(name))
-        return {"ok": True, "iface": name, "role": roles.of(name),
-                "applied": applied}
+        now = roles.of(name)
+        applied = roles_mod.apply(name, now)
+        if roles_mod.MANAGEMENT in (was, now):
+            # the set of management addresses changed; move the HTTP listener.
+            # Off the request thread, so an HTTP caller never shuts down the
+            # very server handling its request.
+            threading.Thread(target=self._rebind_http, daemon=True).start()
+        return {"ok": True, "iface": name, "role": now, "applied": applied}
 
     # --- the engagement and its scope ----------------------------------
 
@@ -127,6 +149,7 @@ class Daemon:
     HANDLERS = {
         "ping": h_ping,
         "status": h_status,
+        "token": h_token,
         "interfaces": h_interfaces,
         "set-role": h_set_role,
         "engagement": h_engagement,
@@ -138,10 +161,23 @@ class Daemon:
         "scope.check": h_scope_check,
     }
 
-    def handle(self, req):
-        fn = self.HANDLERS.get(req.get("op"))
+    # Ops that need no authentication: read-only and non-secret. Everything
+    # else — role and engagement changes, and the token itself — is gated, so
+    # a new op is closed to unauthenticated callers until it is listed here.
+    OPEN_OPS = frozenset({"ping", "status", "interfaces", "engagement",
+                          "engagement.log", "scope.check"})
+
+    def handle(self, req, authenticated=False):
+        """dispatch one request. @authenticated is true for a Unix-socket peer
+        (trusted by the socket's permissions) and for an HTTP caller bearing
+        the token; a gated op from anyone else is refused."""
+        op = req.get("op")
+        fn = self.HANDLERS.get(op)
         if fn is None:
-            return {"ok": False, "error": f"unknown op: {req.get('op')!r}"}
+            return {"ok": False, "error": f"unknown op: {op!r}"}
+        if op not in self.OPEN_OPS and not authenticated:
+            return {"ok": False, "auth": True,
+                    "error": "authentication required: this call changes state"}
         try:
             return fn(self, req)
         except Exception as e:                      # never crash on a request
@@ -163,6 +199,8 @@ class Daemon:
         srv.listen(16)
         self._srv = srv
         self._install_signals()
+        self._ensure_token()
+        self._rebind_http()
         sys.stderr.write(f"pomegranated {__version__} listening on "
                          f"{self.sock}\n")
         sys.stderr.flush()
@@ -187,7 +225,7 @@ class Daemon:
             except ValueError as e:
                 resp = {"ok": False, "error": f"bad request: {e}"}
             else:
-                resp = self.handle(req)
+                resp = self.handle(req, authenticated=True)
             conn.sendall((json.dumps(resp) + "\n").encode())
         except OSError:
             pass
@@ -207,10 +245,140 @@ class Daemon:
                 pass
 
     def _cleanup(self):
+        self._stop_http()
         try:
             os.unlink(self.sock)
         except OSError:
             pass
+
+    # --- the token, minted at first run --------------------------------
+
+    def _ensure_token(self):
+        """load the API token, minting it on first run (0600, operator-only)"""
+        try:
+            with open(self.token_path) as f:
+                tok = f.read().strip()
+            if tok:
+                self.token = tok
+                return
+        except OSError:
+            pass
+        os.makedirs(self.state_dir, exist_ok=True)
+        tok = secrets.token_urlsafe(32)
+        tmp = self.token_path + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(tok + "\n")
+        os.replace(tmp, self.token_path)            # atomic
+        self.token = tok
+
+    # --- the HTTP transport, bound to the management interface ---------
+
+    def _mgmt_addrs(self):
+        """the IPv4 addresses of every interface whose role is management"""
+        roles = roles_mod.Roles(self.state_dir)
+        out = []
+        for rec in interfaces.discover():
+            if roles.of(rec["name"]) != roles_mod.MANAGEMENT:
+                continue
+            for cidr in rec.get("addrs", []):
+                ip = cidr.split("/", 1)[0]
+                if ":" in ip or ip.startswith(("127.", "169.254.")):
+                    continue                        # IPv6 / link-local: later
+                out.append(ip)
+        return out
+
+    def _http_addrs(self):
+        return [f"{ip}:{self.http_port}" for (ip, _, _) in self._http]
+
+    def _rebind_http(self):
+        """(re)bind the HTTP listener to the current management addresses, so
+        the API is reachable over HTTP on management only — and nowhere else."""
+        with self._http_lock:
+            self._stop_http()
+            for ip in self._mgmt_addrs():
+                try:
+                    srv = _HTTPServer((ip, self.http_port), _Handler)
+                except OSError as e:
+                    sys.stderr.write(f"pomegranated: HTTP bind {ip}:"
+                                     f"{self.http_port} failed: {e}\n")
+                    continue
+                srv.core = self
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                self._http.append((ip, srv, t))
+            where = ", ".join(self._http_addrs()) or "(no management address)"
+            sys.stderr.write(f"pomegranated: HTTP on {where}\n")
+            sys.stderr.flush()
+
+    def _stop_http(self):
+        for (_, srv, _) in self._http:
+            try:
+                srv.shutdown()
+                srv.server_close()
+            except Exception:
+                pass
+        self._http = []
+
+
+class _HTTPServer(http.server.ThreadingHTTPServer):
+    allow_reuse_address = True
+    core = None                                      # the Daemon, set on bind
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    """the HTTP transport: ``POST /api`` carries the same request as the socket,
+    with the token (``Authorization: Bearer``) for a state-changing call."""
+
+    server_version = "pomegranated/" + __version__
+
+    def _send(self, code, obj):
+        body = (json.dumps(obj) + "\n").encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _authenticated(self):
+        tok = self.server.core.token
+        if not tok:
+            return False
+        hdr = self.headers.get("Authorization", "")
+        if hdr.startswith("Bearer "):
+            return hmac.compare_digest(hdr[len("Bearer "):].strip(), tok)
+        return False
+
+    def do_GET(self):
+        if self.path in ("/", "/health"):
+            self._send(200, {"ok": True, "service": "pomegranated",
+                             "version": __version__})
+        else:
+            self._send(404, {"ok": False, "error": "not found"})
+
+    def do_POST(self):
+        if self.path != "/api":
+            self._send(404, {"ok": False, "error": "not found"})
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n <= 0 or n > (1 << 20):
+            self._send(400, {"ok": False, "error": "missing or oversized body"})
+            return
+        try:
+            req = json.loads(self.rfile.read(n).decode())
+            if not isinstance(req, dict):
+                raise ValueError("request must be a JSON object")
+        except ValueError as e:
+            self._send(400, {"ok": False, "error": f"bad request: {e}"})
+            return
+        self._send(200, self.server.core.handle(
+            req, authenticated=self._authenticated()))
+
+    def log_message(self, *a):
+        pass                                         # no per-request logging
 
 
 def main(argv=None):
@@ -220,8 +388,11 @@ def main(argv=None):
                     help="API Unix socket path")
     ap.add_argument("--state-dir", default=roles_mod.DEFAULT_STATE_DIR,
                     help="where role assignments persist")
+    ap.add_argument("--http-port", type=int, default=DEFAULT_HTTP_PORT,
+                    help="port for the HTTP transport on management addresses")
     ap.add_argument("--version", action="version",
                     version=f"pomegranated {__version__}")
     args = ap.parse_args(argv)
-    Daemon(sock=args.sock, state_dir=args.state_dir).serve()
+    Daemon(sock=args.sock, state_dir=args.state_dir,
+           http_port=args.http_port).serve()
     return 0

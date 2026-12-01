@@ -15,6 +15,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tarfile
@@ -98,6 +99,7 @@ def push_tree(con, src, dest):
 OPT = "/opt"
 STATE = "/var/lib/pomegranate"
 SOCK = "/run/pomegranate/api.sock"
+HTTP_PORT = 8730
 _PY = f"sudo env PYTHONPATH={OPT} python3"
 _DAEMON = (f"sudo setsid env PYTHONPATH={OPT} python3 -m pomegranate "
            f"--sock {SOCK} --state-dir {STATE}")
@@ -140,3 +142,50 @@ def stop_daemon(con, pid):
 
 def daemon_log(con):
     return " / ".join(con.run("tail -n 5 /tmp/pomd.log 2>/dev/null", 15) or [])
+
+
+# --- the HTTP transport, for the management-interface checks -------------
+
+def token(con):
+    """the daemon's API token, read over the trusted local socket"""
+    r = pomctl(con, "token")
+    return r.get("token") if r.get("ok") else None
+
+
+def pomctl_http(con, addr, args, tok=None, timeout=30):
+    """run ``pomctl --http @addr [...] @args`` in the guest; parse the reply"""
+    auth = f"--token {tok} " if tok else ""
+    out = con.run(f"{_PY} -m pomegranate.cli --http {addr} {auth}--json {args}",
+                  timeout) or []
+    for line in out:
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                pass
+    return {"ok": False, "_raw": " | ".join(out)}
+
+
+def ifup_addr(con, iface, cidr):
+    """give @iface an address and bring it up, in the guest"""
+    con.run(f"sudo ip addr add {cidr} dev {iface} 2>/dev/null; "
+            f"sudo ip link set {iface} up; echo done", 20)
+
+
+def http_probe(con, addr, path="/health", timeout=20):
+    """GET @path from @addr in the guest; return the HTTP status as an int, or
+    the exception class name (e.g. 'ConnectionRefusedError') if it did not
+    connect at all."""
+    host, _, port = addr.partition(":")
+    port = port or str(HTTP_PORT)
+    prog = (f"import http.client as h; c=h.HTTPConnection('{host}',{port},"
+            f"timeout=5); c.request('GET','{path}'); "
+            f"print('STATUS', c.getresponse().status)")
+    out = con.run(f'python3 -c "{prog}" 2>&1 || true', timeout) or []
+    text = " ".join(out)
+    m = re.search(r"STATUS (\d+)", text)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"(\w*Error)", text)
+    return m.group(1) if m else (text or "no-output")

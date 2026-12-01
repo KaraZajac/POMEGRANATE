@@ -8,9 +8,10 @@ scripts. ``python -m pomegranate.cli ...``, or the ``pomctl`` shim in bin/.
 """
 import argparse
 import json
+import os
 import sys
 
-from .api import Client, sock_path
+from .api import Client, HTTPClient, parse_http, sock_path
 
 
 def _print_interfaces(ifaces):
@@ -72,6 +73,8 @@ def _print(cmd, resp):
     elif cmd == "scope-check":
         print(f"{'IN SCOPE' if resp['in_scope'] else 'OUT OF SCOPE'}: "
               f"{resp['reason']}")
+    elif cmd == "token":
+        print(resp["token"])
     elif cmd == "log":
         for row in resp["log"]:
             extra = {k: v for k, v in row.items()
@@ -107,6 +110,8 @@ def _request(args):
         return "scope.check", {"kind": args.kind, "value": args.value}
     if c == "log":
         return "engagement.log", {"limit": args.n}
+    if c == "token":
+        return "token", {}
     return "status", {}
 
 
@@ -114,10 +119,17 @@ def _build_parser():
     ap = argparse.ArgumentParser(prog="pomctl",
                                  description="talk to pomegranated")
     ap.add_argument("--sock", default=sock_path(), help="API socket path")
+    ap.add_argument("--http", metavar="HOST[:PORT]",
+                    help="use the HTTP transport at HOST[:PORT] (the management "
+                         "interface) instead of the Unix socket")
+    ap.add_argument("--token", default=os.environ.get("POMEGRANATE_TOKEN"),
+                    help="API token for state-changing calls over HTTP "
+                         "($POMEGRANATE_TOKEN)")
     ap.add_argument("--json", action="store_true",
                     help="print the raw reply as one line of JSON")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status", help="is the service up, and what version")
+    sub.add_parser("token", help="print the API token (over the local socket)")
     sub.add_parser("interfaces", aliases=["if"],
                    help="the interfaces and their roles")
     sr = sub.add_parser("set-role", help="assign a role to an interface")
@@ -153,11 +165,16 @@ def _build_parser():
 def main(argv=None):
     args = _build_parser().parse_args(argv)
     op, kwargs = _request(args)
+    if args.http:
+        host, port = parse_http(args.http)
+        client, where = HTTPClient(host, port, token=args.token), \
+            f"http://{host}:{port}"
+    else:
+        client, where = Client(args.sock), args.sock
     try:
-        resp = Client(args.sock).call(op, **kwargs)
+        resp = client.call(op, **kwargs)
     except OSError as e:
-        print(f"cannot reach pomegranated at {args.sock}: {e}",
-              file=sys.stderr)
+        print(f"cannot reach pomegranated at {where}: {e}", file=sys.stderr)
         return 2
 
     if args.json:

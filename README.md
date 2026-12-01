@@ -109,8 +109,10 @@ injection, reactive client devices, and two Flippers meeting red against blue (t
 
 **M2 is under way** — the core service (`pomegranated`) owns the device's interfaces and
 their roles, holds the engagement scope (allow/deny, deny-wins, fail-closed), and serves one
-API; `pomctl` is its first client. It runs and is tested inside the emulated Flipper One, no
-hardware needed. See [docs/CORE.md](docs/CORE.md).
+API over two transports: a local Unix socket and HTTP bound to the management interface only,
+with a first-run token gating every state-changing call. `pomctl` is its first client. It
+runs and is tested inside the emulated Flipper One, no hardware needed. See
+[docs/CORE.md](docs/CORE.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

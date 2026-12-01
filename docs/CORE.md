@@ -62,6 +62,29 @@ correctness property (see [ENGAGEMENT.md](ENGAGEMENT.md)).
 - **`pomctl`**: `engagement-open` / `engagement` / `engagement-close`, `scope` /
   `scope-add` / `scope-rm` / `scope-check`, and `log`.
 
+### Increment 3 — the second transport and the token
+
+The one API now answers over two transports, with a token that gates every
+state-changing call. The invariant is that both transports carry the *same*
+requests through one dispatch, so the socket, the web UI and a remote tool are
+the same API.
+
+- **The HTTP transport** (`pomegranate/daemon.py`): a `POST /api` carrying the
+  same JSON request as the socket (plus `GET /health`). The core binds it to the
+  **management interface's addresses only** — not `0.0.0.0` — so it is
+  unreachable from a client or target network whatever else is misconfigured,
+  which is the architecture's standing guarantee. The listener moves when the
+  management role moves, with no restart.
+- **The token** (`pomegranate/api.py`, `daemon.py`): minted once at first run and
+  persisted `0600` under `<state>/token`. A state-changing call over HTTP must
+  carry it as `Authorization: Bearer <token>`; read-only calls need not. The gate
+  is **fail-closed**: only a listed read-only op is open, so a new op is closed to
+  unauthenticated callers until it is explicitly opened. The Unix socket is
+  trusted by its own `0660` permissions, so local tools need no token; a remote
+  caller reads the token once over the socket (`pomctl token`) to be authorized.
+- **`HTTPClient`** (`pomegranate/api.py`) and **`pomctl --http HOST[:PORT]
+  [--token …]`**: the same client, over HTTP.
+
 ## Running it
 
 From a checkout, without installing (the `bin/` shims set `PYTHONPATH`):
@@ -75,14 +98,20 @@ bin/pomctl engagement-open --name "Acme audit" --operator you --client Acme --au
 bin/pomctl scope-add allow ssid "Acme-*"
 bin/pomctl scope-check ssid Acme-Guest     # IN SCOPE: allowed by ssid rule 'Acme-*'
 bin/pomctl engagement                      # identity, scope, and whether it may transmit
+
+# over HTTP, from the web UI or a remote tool (management interface only)
+bin/pomctl token                           # read the token once, over the socket
+bin/pomctl --http 10.0.0.1 status          # a read-only call needs no token
+bin/pomctl --http 10.0.0.1 --token "$TOK" scope-add allow ssid "Acme-*"
 ```
 
 ## Testing it
 
-Fast host-side unit checks of the scope and engagement logic (no emulator, under a second):
+Fast host-side unit checks (no emulator, under a second each):
 
 ```
-python3 tests/scope_unit.py
+python3 tests/scope_unit.py     # the scope and engagement logic
+python3 tests/http_unit.py      # the token, the auth gate, an HTTP round-trip
 ```
 
 And end to end against the emulator — each boots a Flipper One in FlipperOneEmu, ships this
@@ -92,6 +121,7 @@ package into the guest, and drives it over the console:
 # with the emulator checkout beside this repo, or $POMEGRANATE_EMU pointing at it
 python3 tests/core_check.py     # the service, the API, interface discovery, the role model
 python3 tests/scope_check.py    # the engagement, the scope decisions, the log, persistence
+python3 tests/http_check.py     # the HTTP transport bound to management, the token gate
 ```
 
 They need a Flipper OS build fetched in the emulator (its `scripts/fetch_os.py`). Standard
@@ -99,8 +129,6 @@ library only; each device is torn down afterwards unless you pass `--keep`.
 
 ## Next
 
-- The HTTP transport, bound to the management interface only, and the auth token that gates
-  state-changing calls.
 - Firewall zones per role (nftables): client and target zones can never reach management.
 - Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G failover).
 - Fill in the log: module starts and stops, every transmit and target, captures by content

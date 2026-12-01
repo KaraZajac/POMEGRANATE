@@ -40,10 +40,11 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
 - ☑ Owns the interfaces and assigns roles (uplink / management / audit / target); brings them
       up accordingly. (Increment 1: discovery + classification, the persisted role model, and
       link bring-up; the per-role network config continues below.)
-- ◐ Holds the engagement scope; exposes one API (local socket + HTTP); everything is a client.
-      (Increments 1–2: the Unix-socket API, `pomctl`, and the engagement scope — allow/deny
+- ☑ Holds the engagement scope; exposes one API (local socket + HTTP); everything is a client.
+      (Increments 1–3: the Unix-socket API and `pomctl`; the engagement scope — allow/deny
       over SSID / BSSID / client / network / channel, deny wins, fail-closed, decided at the
-      core. The HTTP transport on management and the auth token are next.)
+      core; and the HTTP transport bound to the management interface only, with a first-run
+      token that gates every state-changing call, fail-closed.)
 - ☐ Firewall zones per role: rogue-AP clients and target networks can never reach management.
 - ☐ Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G
       failover) — needed for MITM flows.

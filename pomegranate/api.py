@@ -1,22 +1,28 @@
 # Copyright (c) 2026, Kara Zajac
 # SPDX-License-Identifier: BSD-3-Clause
-"""The core API protocol, and a client for it.
+"""The core API protocol, and clients for it.
 
-One surface: newline-delimited JSON over a Unix socket, for the panel app and
-local tools. A request is one JSON object carrying an ``op`` and its arguments;
-the reply is one JSON object carrying ``ok`` (true/false) and, on failure, an
-``error``. One request per connection.
+One surface, two transports. A request is one JSON object carrying an ``op`` and
+its arguments; the reply is one JSON object carrying ``ok`` (true/false) and, on
+failure, an ``error``.
 
-The HTTP transport on the management interface (for the web UI), the event
-stream for the live recon picture, and the auth token that gates
-state-changing calls all come with later M2 increments; they carry these same
-requests.
+- A Unix socket (``Client``) for the panel app and local tools: one request per
+  connection, and the peer is trusted by the socket's permissions.
+- HTTP (``HTTPClient``), which the core binds to the management interface only,
+  for the web UI and remote tools: a ``POST /api`` with the same JSON request.
+  A state-changing call must carry the first-run token as an ``Authorization:
+  Bearer <token>`` header; read-only calls need not.
+
+The event stream for the live recon picture comes with a later increment; it
+carries these same requests.
 """
+import http.client
 import json
 import os
 import socket
 
 DEFAULT_SOCK = "/run/pomegranate/api.sock"
+DEFAULT_HTTP_PORT = 8730        # the HTTP transport, on management addresses
 _MAX = 1 << 20          # a sane cap on one request or reply
 
 
@@ -62,3 +68,44 @@ class Client:
         if not line.strip():
             raise ConnectionError("no response from pomegranated")
         return json.loads(line.decode())
+
+
+def parse_http(target, default_port=DEFAULT_HTTP_PORT):
+    """split a ``host`` or ``host:port`` string into ``(host, port)``"""
+    if ":" in target:
+        host, _, port = target.rpartition(":")
+        return host, int(port)
+    return target, default_port
+
+
+class HTTPClient:
+    """a client of pomegranated's HTTP transport (on the management interface).
+
+    Mirrors ``Client``: ``call(op, **args)`` returns the reply dict and raises
+    ``OSError`` when the service cannot be reached. A ``token`` authorizes
+    state-changing calls; read-only calls do not need one."""
+
+    def __init__(self, host, port=DEFAULT_HTTP_PORT, token=None, timeout=30):
+        self.host = host
+        self.port = int(port)
+        self.token = token
+        self.timeout = timeout
+
+    def call(self, op, **args):
+        req = dict(args)
+        req["op"] = op
+        body = json.dumps(req).encode()
+        headers = {"Content-Type": "application/json",
+                   "Content-Length": str(len(body))}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        conn = http.client.HTTPConnection(self.host, self.port,
+                                          timeout=self.timeout)
+        try:
+            conn.request("POST", "/api", body, headers)
+            data = conn.getresponse().read()
+        finally:
+            conn.close()
+        if not data.strip():
+            raise ConnectionError("no response from pomegranated")
+        return json.loads(data.decode())
