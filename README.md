@@ -101,8 +101,18 @@ side, the other its blue side, each testing the other.
 
 ## Status
 
-Scaffolding. Nothing works yet — this commit is the project's shape and plan. See
-[PLAN.md](PLAN.md) for the order of work.
+Early, and now running. **M1 is done** — the emulator carries POMEGRANATE: a shared Wi-Fi
+air where emulated Flipper Ones hear each other, the device as an access point, frame
+injection, reactive client devices, and two Flippers meeting red against blue (the work is in
+[FlipperOneEmu](https://github.com/KaraZajac/FlipperOneEmu); see
+[docs/EMULATOR-M1.md](docs/EMULATOR-M1.md)).
+
+**M2 is under way** — the core service (`pomegranated`) owns the device's interfaces and
+their roles and serves one API; `pomctl` is its first client. It runs and is tested inside
+the emulated Flipper One (`tests/core_check.py`), no hardware needed. See
+[docs/CORE.md](docs/CORE.md).
+
+See [PLAN.md](PLAN.md) for the order of work.
 
 ## License
 

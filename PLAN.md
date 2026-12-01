@@ -7,16 +7,16 @@ because everything else is tested on them.
 
 Legend: ☐ not started · ◐ in progress · ☑ done
 
-## M0: Shape and ground rules ◐
+## M0: Shape and ground rules ☑
 - ☑ Repo, README, license (BSD-3), this plan.
 - ☑ Architecture note (`docs/ARCHITECTURE.md`): the core service's API, the role model, the
       firewall zones, how a module registers.
 - ☑ The engagement model (`docs/ENGAGEMENT.md`): what a scope is (BSSIDs / SSIDs / networks /
       clients, allow and deny), how the log is written, what a report contains.
-- ☐ Decide the stack: Python for the core service and glue (matches the emulator's tooling
+- ☑ Decide the stack: Python for the core service and glue (matches the emulator's tooling
       and FlipCTL `.fap.py` apps), with Rust left open for hot paths (frame parsing); the
       panel app a FlipCTL app, the web UI served by the core.
-- ☐ Decide, per feature, what POMEGRANATE implements itself vs. drives through a standard
+- ☑ Decide, per feature, what POMEGRANATE implements itself vs. drives through a standard
       Linux tool (`hostapd`, `wpa_supplicant`, `hcxdumptool`, `mdk4`, `bettercap`): the stack
       is the native foundation; the orchestration, logic and UI are ours.
 
@@ -36,10 +36,13 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
 - ☑ Two emulated Flipper Ones share one airspace, so red on one (rogue AP + deauth flood) and
       blue on the other (monitor-mode detection) see each other (log 153).
 
-## M2: The core service (`pomegranated`) ☐
-- ☐ Owns the interfaces and assigns roles (uplink / management / audit / target); brings them
-      up accordingly.
-- ☐ Holds the engagement scope; exposes one API (local socket + HTTP); everything is a client.
+## M2: The core service (`pomegranated`) ◐
+- ☑ Owns the interfaces and assigns roles (uplink / management / audit / target); brings them
+      up accordingly. (Increment 1: discovery + classification, the persisted role model, and
+      link bring-up; the per-role network config continues below.)
+- ◐ Holds the engagement scope; exposes one API (local socket + HTTP); everything is a client.
+      (Increment 1: the Unix-socket API and its first client, `pomctl`. The engagement scope,
+      the HTTP transport on management, and the auth token are next.)
 - ☐ Firewall zones per role: rogue-AP clients and target networks can never reach management.
 - ☐ Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G
       failover) — needed for MITM flows.

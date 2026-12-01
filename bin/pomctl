@@ -1,0 +1,6 @@
+#!/bin/sh
+# Copyright (c) 2026, Kara Zajac
+# SPDX-License-Identifier: BSD-3-Clause
+# Run the POMEGRANATE client from a checkout without installing it.
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+exec env PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" python3 -m pomegranate.cli "$@"
