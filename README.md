@@ -108,9 +108,9 @@ injection, reactive client devices, and two Flippers meeting red against blue (t
 [docs/EMULATOR-M1.md](docs/EMULATOR-M1.md)).
 
 **M2 is under way** — the core service (`pomegranated`) owns the device's interfaces and
-their roles and serves one API; `pomctl` is its first client. It runs and is tested inside
-the emulated Flipper One (`tests/core_check.py`), no hardware needed. See
-[docs/CORE.md](docs/CORE.md).
+their roles, holds the engagement scope (allow/deny, deny-wins, fail-closed), and serves one
+API; `pomctl` is its first client. It runs and is tested inside the emulated Flipper One, no
+hardware needed. See [docs/CORE.md](docs/CORE.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

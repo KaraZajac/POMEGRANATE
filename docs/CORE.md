@@ -38,6 +38,30 @@ implement and which we drive is decided per module as the module lands.
   audit radio, target isolation — lands on this same record in later increments.
 - **`pomctl`** (`pomegranate/cli.py`): the first client — `status`, `interfaces`, `set-role`.
 
+### Increment 2 — the engagement and its scope (the fail-closed core)
+
+Everything POMEGRANATE does happens inside a named, scoped, logged **engagement**, and one
+chokepoint — not each module — decides what may be touched. This is the core's central
+correctness property (see [ENGAGEMENT.md](ENGAGEMENT.md)).
+
+- **The scope** (`pomegranate/scope.py`): allow and deny lists over `ssid` (exact or an
+  fnmatch pattern), `bssid` and `client` (a full MAC or an OUI prefix), `net` (a CIDR or a
+  VLAN) and `channel` (a number or a band). The decision is **deny-wins** and **fail-closed**:
+  an empty allow-list is in scope of nothing, so a fresh engagement can touch nothing until
+  the operator says what it may.
+- **The engagement** (`pomegranate/engagement.py`): an identity (name, operator, client, an
+  authorization reference, a start and an optional end time), its scope, and a store for the
+  one active engagement under `<state>/engagements/<id>/`. `can_transmit()` is the gate a
+  transmitting module must pass — no authorization reference, an empty allow-scope, or a
+  passed end time each fails closed.
+- **The log** (`pomegranate/engagementlog.py`): append-only, one JSON object per line, each
+  stamped with a wall-clock and a monotonic time (and a GNSS position once the core reads the
+  modem's fix). The engagement opening and close and every scope edit are recorded now; module
+  actions and captures join them as those land. It is the evidence trail the report is built
+  from.
+- **`pomctl`**: `engagement-open` / `engagement` / `engagement-close`, `scope` /
+  `scope-add` / `scope-rm` / `scope-check`, and `log`.
+
 ## Running it
 
 From a checkout, without installing (the `bin/` shims set `PYTHONPATH`):
@@ -47,31 +71,37 @@ sudo bin/pomegranated &          # the service (root: it owns /run and the links
 bin/pomctl status
 bin/pomctl interfaces
 bin/pomctl set-role wlan0 audit
+bin/pomctl engagement-open --name "Acme audit" --operator you --client Acme --authz SOW-7
+bin/pomctl scope-add allow ssid "Acme-*"
+bin/pomctl scope-check ssid Acme-Guest     # IN SCOPE: allowed by ssid rule 'Acme-*'
+bin/pomctl engagement                      # identity, scope, and whether it may transmit
 ```
 
-## Testing it against the emulator
+## Testing it
 
-`tests/core_check.py` boots a Flipper One in FlipperOneEmu, ships this package into the
-guest, and drives it over the console: the service starts and its API answers, it discovers
-and classifies the device's real interfaces, a role assignment applies and persists across a
-restart, and the model fails closed on loopback and unknown roles.
+Fast host-side unit checks of the scope and engagement logic (no emulator, under a second):
+
+```
+python3 tests/scope_unit.py
+```
+
+And end to end against the emulator — each boots a Flipper One in FlipperOneEmu, ships this
+package into the guest, and drives it over the console:
 
 ```
 # with the emulator checkout beside this repo, or $POMEGRANATE_EMU pointing at it
-python3 tests/core_check.py
+python3 tests/core_check.py     # the service, the API, interface discovery, the role model
+python3 tests/scope_check.py    # the engagement, the scope decisions, the log, persistence
 ```
 
-It needs a Flipper OS build fetched in the emulator (its `scripts/fetch_os.py`). Standard
-library only; the device is torn down afterwards unless you pass `--keep`.
+They need a Flipper OS build fetched in the emulator (its `scripts/fetch_os.py`). Standard
+library only; each device is torn down afterwards unless you pass `--keep`.
 
 ## Next
 
-- Hold the engagement scope (allow/deny over SSID / BSSID / client / network / channel, deny
-  wins, allow fails closed), checked at the core — see [ENGAGEMENT.md](ENGAGEMENT.md).
 - The HTTP transport, bound to the management interface only, and the auth token that gates
   state-changing calls.
 - Firewall zones per role (nftables): client and target zones can never reach management.
-- Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G
-  failover).
-- The append-only engagement log — every action and capture, time- and (modem)
-  position-stamped.
+- Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G failover).
+- Fill in the log: module starts and stops, every transmit and target, captures by content
+  hash, and the GNSS position stamp once the core reads the modem's fix.

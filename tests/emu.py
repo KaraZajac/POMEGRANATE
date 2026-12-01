@@ -12,11 +12,13 @@ Point it at the emulator with ``$POMEGRANATE_EMU``; otherwise it looks for a
 """
 import base64
 import io
+import json
 import os
 import pathlib
 import subprocess
 import sys
 import tarfile
+import time
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 
@@ -89,3 +91,52 @@ def push_tree(con, src, dest):
     con.run(f"sudo mkdir -p {dest} && base64 -d /tmp/pom.tgz.b64 | "
             f"sudo tar xzf - -C {dest}", 60)
     return f"{dest.rstrip('/')}/{src.name}"
+
+
+# --- running the core service inside the guest, and driving pomctl -------
+
+OPT = "/opt"
+STATE = "/var/lib/pomegranate"
+SOCK = "/run/pomegranate/api.sock"
+_PY = f"sudo env PYTHONPATH={OPT} python3"
+_DAEMON = (f"sudo setsid env PYTHONPATH={OPT} python3 -m pomegranate "
+           f"--sock {SOCK} --state-dir {STATE}")
+
+
+def ship(con):
+    """ship the pomegranate package into the guest, under /opt"""
+    return push_tree(con, REPO / "pomegranate", OPT)
+
+
+def pomctl(con, args, timeout=30):
+    """run ``pomctl --json @args`` in the guest; return the parsed reply"""
+    out = con.run(f"{_PY} -m pomegranate.cli --sock {SOCK} --json {args}",
+                  timeout) or []
+    for line in out:
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                pass
+    return {"ok": False, "_raw": " | ".join(out)}
+
+
+def start_daemon(con):
+    """start pomegranated in the guest; return its status once it answers"""
+    con.run(f"sudo rm -f {SOCK}; {_DAEMON} </dev/null >/tmp/pomd.log 2>&1 & "
+            f"echo up", 20)
+    for _ in range(30):
+        time.sleep(1)
+        r = pomctl(con, "status")
+        if r.get("ok"):
+            return r
+    return None
+
+
+def stop_daemon(con, pid):
+    con.run(f"sudo kill {pid} 2>/dev/null; sleep 1; echo done", 20)
+
+
+def daemon_log(con):
+    return " / ".join(con.run("tail -n 5 /tmp/pomd.log 2>/dev/null", 15) or [])

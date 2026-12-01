@@ -41,12 +41,15 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       up accordingly. (Increment 1: discovery + classification, the persisted role model, and
       link bring-up; the per-role network config continues below.)
 - ◐ Holds the engagement scope; exposes one API (local socket + HTTP); everything is a client.
-      (Increment 1: the Unix-socket API and its first client, `pomctl`. The engagement scope,
-      the HTTP transport on management, and the auth token are next.)
+      (Increments 1–2: the Unix-socket API, `pomctl`, and the engagement scope — allow/deny
+      over SSID / BSSID / client / network / channel, deny wins, fail-closed, decided at the
+      core. The HTTP transport on management and the auth token are next.)
 - ☐ Firewall zones per role: rogue-AP clients and target networks can never reach management.
 - ☐ Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G
       failover) — needed for MITM flows.
-- ☐ The engagement log: every action and capture, time- and (modem) position-stamped.
+- ◐ The engagement log: every action and capture, time- and (modem) position-stamped.
+      (Increment 2: the append-only, time-stamped log — the engagement opening/close and every
+      scope edit; module actions, captures and the GNSS position stamp fill in as those land.)
 
 ## M3: Recon (feeds red and blue) ☐
 - ☐ Monitor-mode survey across 2.4 / 5 / 6 GHz: access points, clients, probe requests, with

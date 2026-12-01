@@ -22,7 +22,95 @@ def _print_interfaces(ifaces):
               f"{', '.join(i['addrs']) or '-'}")
 
 
-def main(argv=None):
+def _print_scope(scope):
+    for listname in ("allow", "deny"):
+        flat = [(k, v) for k, vs in scope.get(listname, {}).items() for v in vs]
+        if flat:
+            print(f"  {listname}:")
+            for k, v in flat:
+                print(f"    {k:<8} {v}")
+        else:
+            print(f"  {listname}: (empty)")
+
+
+def _print_engagement(resp, scope_only=False):
+    e = resp.get("engagement")
+    if not e:
+        print("no active engagement")
+        return
+    if not scope_only:
+        print(f"engagement {e['id']}")
+        print(f"  name          {e['name']}")
+        print(f"  operator      {e['operator'] or '-'}")
+        print(f"  client        {e['client'] or '-'}")
+        print(f"  authorization {e['authorization'] or '(none)'}")
+        print(f"  opened        {e['opened']}")
+        print(f"  ends          {e['ends'] or '(open)'}")
+        ct = resp.get("can_transmit")
+        if ct is not None:
+            print(f"  can transmit  {'yes' if ct else 'no'} — "
+                  f"{resp.get('reason', '')}")
+    _print_scope(e["scope"])
+
+
+def _print(cmd, resp):
+    if cmd == "status":
+        print(f"pomegranated {resp['version']}  pid {resp['pid']}  "
+              f"up {resp['uptime']:.0f}s  {resp['sock']}")
+    elif cmd in ("interfaces", "if"):
+        _print_interfaces(resp["interfaces"])
+    elif cmd == "set-role":
+        applied = resp.get("applied") or {}
+        note = f"  (link {applied['action']})" if applied.get("ok") else ""
+        print(f"{resp['iface']} -> {resp['role']}{note}")
+    elif cmd in ("engagement", "engagement-open", "scope"):
+        _print_engagement(resp, scope_only=(cmd == "scope"))
+    elif cmd == "engagement-close":
+        print(f"closed {resp.get('closed') or '(none)'}")
+    elif cmd in ("scope-add", "scope-rm"):
+        _print_scope(resp["scope"])
+    elif cmd == "scope-check":
+        print(f"{'IN SCOPE' if resp['in_scope'] else 'OUT OF SCOPE'}: "
+              f"{resp['reason']}")
+    elif cmd == "log":
+        for row in resp["log"]:
+            extra = {k: v for k, v in row.items()
+                     if k not in ("ts", "mono", "pos", "event")}
+            tail = ("  " + json.dumps(extra)) if extra else ""
+            print(f"{row.get('ts', '')}  {row.get('event', '?')}{tail}")
+
+
+def _request(args):
+    c = args.cmd
+    if c in ("interfaces", "if"):
+        return "interfaces", {}
+    if c == "set-role":
+        return "set-role", {"iface": args.iface, "role": args.role}
+    if c == "engagement":
+        return "engagement", {}
+    if c == "engagement-open":
+        return "engagement.open", {
+            "name": args.name, "operator": args.operator,
+            "client": args.client, "authorization": args.authz,
+            "ends": args.ends}
+    if c == "engagement-close":
+        return "engagement.close", {}
+    if c == "scope":
+        return "engagement", {}
+    if c == "scope-add":
+        return "scope.add", {"list": args.list, "kind": args.kind,
+                             "value": args.value}
+    if c == "scope-rm":
+        return "scope.remove", {"list": args.list, "kind": args.kind,
+                                "value": args.value}
+    if c == "scope-check":
+        return "scope.check", {"kind": args.kind, "value": args.value}
+    if c == "log":
+        return "engagement.log", {"limit": args.n}
+    return "status", {}
+
+
+def _build_parser():
     ap = argparse.ArgumentParser(prog="pomctl",
                                  description="talk to pomegranated")
     ap.add_argument("--sock", default=sock_path(), help="API socket path")
@@ -35,16 +123,38 @@ def main(argv=None):
     sr = sub.add_parser("set-role", help="assign a role to an interface")
     sr.add_argument("iface")
     sr.add_argument("role")
-    args = ap.parse_args(argv)
 
-    client = Client(args.sock)
+    sub.add_parser("engagement", help="show the active engagement")
+    eo = sub.add_parser("engagement-open", help="open an engagement")
+    eo.add_argument("--name", required=True)
+    eo.add_argument("--operator", default="")
+    eo.add_argument("--client", default="")
+    eo.add_argument("--authz", default="", help="authorization reference")
+    eo.add_argument("--ends", default=None,
+                    help="end time, ISO-8601 (e.g. 2026-12-01T17:00+00:00)")
+    sub.add_parser("engagement-close", help="close the active engagement")
+    sub.add_parser("scope", help="show the active engagement's scope")
+    for name, verb in (("scope-add", "add"), ("scope-rm", "remove")):
+        sp = sub.add_parser(name, help=f"{verb} a scope rule")
+        sp.add_argument("list", choices=["allow", "deny"])
+        sp.add_argument("kind",
+                        choices=["ssid", "bssid", "client", "net", "channel"])
+        sp.add_argument("value")
+    sc = sub.add_parser("scope-check", help="is a subject in scope?")
+    sc.add_argument("kind",
+                    choices=["ssid", "bssid", "client", "net", "channel"])
+    sc.add_argument("value")
+    lg = sub.add_parser("log", help="the engagement log")
+    lg.add_argument("-n", type=int, default=None, dest="n",
+                    help="show only the last N entries")
+    return ap
+
+
+def main(argv=None):
+    args = _build_parser().parse_args(argv)
+    op, kwargs = _request(args)
     try:
-        if args.cmd == "set-role":
-            resp = client.call("set-role", iface=args.iface, role=args.role)
-        elif args.cmd in ("interfaces", "if"):
-            resp = client.call("interfaces")
-        else:
-            resp = client.call("status")
+        resp = Client(args.sock).call(op, **kwargs)
     except OSError as e:
         print(f"cannot reach pomegranated at {args.sock}: {e}",
               file=sys.stderr)
@@ -56,15 +166,7 @@ def main(argv=None):
     if not resp.get("ok"):
         print(f"error: {resp.get('error')}", file=sys.stderr)
         return 1
-    if args.cmd == "status":
-        print(f"pomegranated {resp['version']}  pid {resp['pid']}  "
-              f"up {resp['uptime']:.0f}s  {resp['sock']}")
-    elif args.cmd in ("interfaces", "if"):
-        _print_interfaces(resp["interfaces"])
-    elif args.cmd == "set-role":
-        applied = resp.get("applied") or {}
-        note = f"  (link {applied['action']})" if applied.get("ok") else ""
-        print(f"{resp['iface']} -> {resp['role']}{note}")
+    _print(args.cmd, resp)
     return 0
 
 

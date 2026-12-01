@@ -16,6 +16,8 @@ import sys
 import time
 
 from . import __version__, interfaces
+from . import engagement as eng
+from . import engagementlog
 from . import roles as roles_mod
 from .api import recv_line, sock_path
 
@@ -61,11 +63,79 @@ class Daemon:
         return {"ok": True, "iface": name, "role": roles.of(name),
                 "applied": applied}
 
+    # --- the engagement and its scope ----------------------------------
+
+    def _store(self):
+        return eng.Store(self.state_dir)
+
+    def h_engagement(self, req):
+        e = self._store().active()
+        if e is None:
+            return {"ok": True, "engagement": None}
+        ok, why = e.can_transmit()
+        return {"ok": True, "engagement": e.to_dict(),
+                "can_transmit": ok, "reason": why}
+
+    def h_engagement_open(self, req):
+        try:
+            e = self._store().open(
+                req.get("name"), req.get("operator", ""),
+                req.get("client", ""), req.get("authorization", ""),
+                req.get("ends"))
+        except ValueError as ex:
+            return {"ok": False, "error": str(ex)}
+        return {"ok": True, "engagement": e.to_dict()}
+
+    def h_engagement_close(self, req):
+        e = self._store().close()
+        return {"ok": True, "closed": e.id if e else None}
+
+    def h_engagement_log(self, req):
+        e = self._store().active()
+        if e is None:
+            return {"ok": False, "error": "no active engagement"}
+        return {"ok": True, "log": engagementlog.read(e.log_path,
+                                                       req.get("limit"))}
+
+    def _scope_edit(self, req, op):
+        e = self._store().active()
+        if e is None:
+            return {"ok": False, "error": "no active engagement"}
+        lst, kind, value = req.get("list"), req.get("kind"), req.get("value")
+        try:
+            getattr(e.scope, op)(lst, kind, value)
+        except ValueError as ex:
+            return {"ok": False, "error": str(ex)}
+        e.save()
+        e.log({"event": f"scope.{op}", "list": lst, "kind": kind,
+               "value": value})
+        return {"ok": True, "scope": e.scope.to_dict()}
+
+    def h_scope_add(self, req):
+        return self._scope_edit(req, "add")
+
+    def h_scope_remove(self, req):
+        return self._scope_edit(req, "remove")
+
+    def h_scope_check(self, req):
+        e = self._store().active()
+        if e is None:
+            return {"ok": False, "error": "no active engagement"}
+        in_scope, why = e.in_scope(req.get("kind"), req.get("value"))
+        return {"ok": True, "in_scope": in_scope, "reason": why}
+
     HANDLERS = {
         "ping": h_ping,
         "status": h_status,
         "interfaces": h_interfaces,
         "set-role": h_set_role,
+        "engagement": h_engagement,
+        "engagement.open": h_engagement_open,
+        "engagement.close": h_engagement_close,
+        "engagement.log": h_engagement_log,
+        "scope.add": h_scope_add,
+        "scope.remove": h_scope_remove,
+        "scope.check": h_scope_check,
     }
 
     def handle(self, req):
