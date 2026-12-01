@@ -37,10 +37,12 @@ air is the same idea for 802.11.
 
 ## Increments, in order
 
-1. **The shared air socket.** The `wifi-air` chardev, the framing, the launcher wiring, and
-   `scripts/wifi_air.py` as a bare relay. Test: one device, the script injects a beacon on the
-   device's channel and the device's scan/monitor sees it; a frame the device sends reaches
-   the script. *(First increment.)*
+1. **The shared air socket. — Done** (FlipperOneEmu `83d8fde`, bring-up log 150). The
+   `wifi-air` chardev on the MT7921 (opt-in, alongside the station model), newline-JSON
+   framing, `run --wifi-air`, and `scripts/wifi_air.py` as the medium (a relay plus a test
+   beacon). `scripts/wifi_air_check.py` verifies both directions on a running device: the
+   medium's beacon is heard by a monitor on its channel, and a frame the chip transmits
+   reaches the medium. PASS (105 s); `linux_check` unchanged.
 2. **Reactive client devices in `wifi_air.py`.** Participants that probe, join an open or
    WPA2 network in the air, carry a little traffic, drop when deauthenticated and re-handshake,
    with MAC randomisation and modern no-name probing. These are the shared-air equivalent of
