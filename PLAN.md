@@ -45,7 +45,10 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       over SSID / BSSID / client / network / channel, deny wins, fail-closed, decided at the
       core; and the HTTP transport bound to the management interface only, with a first-run
       token that gates every state-changing call, fail-closed.)
-- ☐ Firewall zones per role: rogue-AP clients and target networks can never reach management.
+- ☑ Firewall zones per role: rogue-AP clients and target networks can never reach management.
+      (Increment 4: nftables zones MGMT/UPLINK/CLIENTS/TARGET from the roles, default-drop,
+      CLIENTS→UPLINK NATed for the MITM path, CLIENTS/TARGET→MGMT dropped; owned by the core,
+      rebuilt on a role change.)
 - ☐ Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G
       failover) — needed for MITM flows.
 - ◐ The engagement log: every action and capture, time- and (modem) position-stamped.

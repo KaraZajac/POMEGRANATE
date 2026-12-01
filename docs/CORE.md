@@ -85,6 +85,29 @@ the same API.
 - **`HTTPClient`** (`pomegranate/api.py`) and **`pomctl --http HOST[:PORT]
   [--token …]`**: the same client, over HTTP.
 
+### Increment 4 — the firewall zones
+
+The core puts each interface in an nftables zone by its role and enforces the
+zone policy, as defence in depth behind the management-only binding.
+
+- **The zones** (`pomegranate/firewall.py`): `management → MGMT`,
+  `uplink → UPLINK`, `audit → CLIENTS` (a rogue AP's clients attach to the audit
+  radio), `target → TARGET`. The policy is **default-drop** on input and forward,
+  drops logged: a rogue-AP client reaches the internet through an uplink
+  (`CLIENTS → UPLINK`, accepted and NATed — the MITM path), while management is
+  never reachable from a client or target zone (`CLIENTS/TARGET → MGMT` dropped).
+  The generated ruleset replaces itself atomically, so re-applying on a role
+  change never stacks duplicate rules, and no rule is emitted for an empty zone.
+- **Owned by the core** (`daemon.py`): the firewall is (re)built at startup and
+  whenever a role changes, flushed on a clean stop, and reported by `status` and
+  the `firewall` op. Without `nft` in the image the core reports the firewall
+  unavailable and keeps running — the binding still holds.
+- **`pomctl firewall`** (and `--ruleset` for the nftables script).
+
+With the management-only binding from increment 3, the isolation now holds two
+independent ways: the API binds to management addresses only, *and* the firewall
+drops the path from a client or target network.
+
 ## Running it
 
 From a checkout, without installing (the `bin/` shims set `PYTHONPATH`):
@@ -94,6 +117,7 @@ sudo bin/pomegranated &          # the service (root: it owns /run and the links
 bin/pomctl status
 bin/pomctl interfaces
 bin/pomctl set-role wlan0 audit
+bin/pomctl firewall                        # the zones, and whether nft applied them
 bin/pomctl engagement-open --name "Acme audit" --operator you --client Acme --authz SOW-7
 bin/pomctl scope-add allow ssid "Acme-*"
 bin/pomctl scope-check ssid Acme-Guest     # IN SCOPE: allowed by ssid rule 'Acme-*'
@@ -112,6 +136,7 @@ Fast host-side unit checks (no emulator, under a second each):
 ```
 python3 tests/scope_unit.py     # the scope and engagement logic
 python3 tests/http_unit.py      # the token, the auth gate, an HTTP round-trip
+python3 tests/firewall_unit.py  # the role -> zone mapping and the nft ruleset
 ```
 
 And end to end against the emulator — each boots a Flipper One in FlipperOneEmu, ships this
@@ -122,14 +147,18 @@ package into the guest, and drives it over the console:
 python3 tests/core_check.py     # the service, the API, interface discovery, the role model
 python3 tests/scope_check.py    # the engagement, the scope decisions, the log, persistence
 python3 tests/http_check.py     # the HTTP transport bound to management, the token gate
+python3 tests/firewall_check.py # the nftables zones: default-drop, NAT path, isolation
 ```
+
+Run the device checks one at a time: each boots its own Flipper One, and
+`http_check` in particular assigns an address and waits for the listener, so it
+is sensitive to a host running several guests at once.
 
 They need a Flipper OS build fetched in the emulator (its `scripts/fetch_os.py`). Standard
 library only; each device is torn down afterwards unless you pass `--keep`.
 
 ## Next
 
-- Firewall zones per role (nftables): client and target zones can never reach management.
 - Internet for rogue-AP clients through whichever uplink is up (wired preferred, 5G failover).
 - Fill in the log: module starts and stops, every transmit and target, captures by content
   hash, and the GNSS position stamp once the core reads the modem's fix.

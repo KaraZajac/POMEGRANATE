@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 
-from . import __version__, interfaces
+from . import __version__, firewall, interfaces
 from . import engagement as eng
 from . import engagementlog
 from . import roles as roles_mod
@@ -41,6 +41,8 @@ class Daemon:
         self.token_path = os.path.join(state_dir, "token")
         self._http = []                 # (ip, server, thread) per mgmt address
         self._http_lock = threading.Lock()
+        self._fw = {"available": firewall.available(), "applied": False,
+                    "zones": {}, "error": None}
 
     # --- request handlers: (self, req) -> reply dict -------------------
 
@@ -51,11 +53,19 @@ class Daemon:
         return {"ok": True, "version": __version__, "pid": os.getpid(),
                 "uptime": round(time.time() - self.started, 3),
                 "sock": self.sock, "state_dir": self.state_dir,
-                "http": self._http_addrs(), "token_set": bool(self.token)}
+                "http": self._http_addrs(), "token_set": bool(self.token),
+                "firewall": dict(self._fw)}
 
     def h_token(self, req):
         """the API token (a gated op: only an authenticated caller gets it)"""
         return {"ok": True, "token": self.token}
+
+    def h_firewall(self, req):
+        """the firewall zones, their status, and the ruleset"""
+        zones = firewall.zones_from(self.state_dir)
+        return {"ok": True, "available": self._fw["available"],
+                "applied": self._fw["applied"], "zones": zones,
+                "error": self._fw["error"], "ruleset": firewall.ruleset(zones)}
 
     def h_interfaces(self, req):
         roles = roles_mod.Roles(self.state_dir)
@@ -78,6 +88,7 @@ class Daemon:
             return {"ok": False, "error": str(e)}
         now = roles.of(name)
         applied = roles_mod.apply(name, now)
+        self._rebuild_firewall()            # zone membership changed
         if roles_mod.MANAGEMENT in (was, now):
             # the set of management addresses changed; move the HTTP listener.
             # Off the request thread, so an HTTP caller never shuts down the
@@ -150,6 +161,7 @@ class Daemon:
         "ping": h_ping,
         "status": h_status,
         "token": h_token,
+        "firewall": h_firewall,
         "interfaces": h_interfaces,
         "set-role": h_set_role,
         "engagement": h_engagement,
@@ -164,8 +176,8 @@ class Daemon:
     # Ops that need no authentication: read-only and non-secret. Everything
     # else — role and engagement changes, and the token itself — is gated, so
     # a new op is closed to unauthenticated callers until it is listed here.
-    OPEN_OPS = frozenset({"ping", "status", "interfaces", "engagement",
-                          "engagement.log", "scope.check"})
+    OPEN_OPS = frozenset({"ping", "status", "firewall", "interfaces",
+                          "engagement", "engagement.log", "scope.check"})
 
     def handle(self, req, authenticated=False):
         """dispatch one request. @authenticated is true for a Unix-socket peer
@@ -200,6 +212,7 @@ class Daemon:
         self._srv = srv
         self._install_signals()
         self._ensure_token()
+        self._rebuild_firewall()
         self._rebind_http()
         sys.stderr.write(f"pomegranated {__version__} listening on "
                          f"{self.sock}\n")
@@ -246,10 +259,30 @@ class Daemon:
 
     def _cleanup(self):
         self._stop_http()
+        if self._fw["available"]:
+            firewall.flush()                # leave no stale rules behind
         try:
             os.unlink(self.sock)
         except OSError:
             pass
+
+    # --- the firewall zones, rebuilt when a role changes ---------------
+
+    def _rebuild_firewall(self):
+        """put each interface in its zone and apply the nftables policy"""
+        zones = firewall.zones_from(self.state_dir)
+        self._fw["zones"] = zones
+        if not self._fw["available"]:
+            self._fw["applied"] = False
+            self._fw["error"] = "nft not found"
+            return
+        res = firewall.apply(firewall.ruleset(zones))
+        self._fw["applied"] = res["ok"]
+        self._fw["error"] = res["error"]
+        if not res["ok"]:
+            sys.stderr.write(f"pomegranated: firewall apply failed: "
+                             f"{res['error']}\n")
+            sys.stderr.flush()
 
     # --- the token, minted at first run --------------------------------
 

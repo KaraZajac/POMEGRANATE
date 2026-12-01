@@ -75,6 +75,16 @@ def _print(cmd, resp):
               f"{resp['reason']}")
     elif cmd == "token":
         print(resp["token"])
+    elif cmd == "firewall":
+        state = ("applied" if resp.get("applied") else
+                 ("available, not applied" if resp.get("available")
+                  else "unavailable (nft not found)"))
+        print(f"firewall: {state}")
+        if resp.get("error"):
+            print(f"  error: {resp['error']}")
+        for z in ("mgmt", "uplink", "clients", "target"):
+            members = resp.get("zones", {}).get(z) or []
+            print(f"  {z:<8} {', '.join(members) or '-'}")
     elif cmd == "log":
         for row in resp["log"]:
             extra = {k: v for k, v in row.items()
@@ -112,6 +122,8 @@ def _request(args):
         return "engagement.log", {"limit": args.n}
     if c == "token":
         return "token", {}
+    if c == "firewall":
+        return "firewall", {}
     return "status", {}
 
 
@@ -130,6 +142,9 @@ def _build_parser():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status", help="is the service up, and what version")
     sub.add_parser("token", help="print the API token (over the local socket)")
+    fw = sub.add_parser("firewall", help="the firewall zones and their status")
+    fw.add_argument("--ruleset", action="store_true",
+                    help="print the nftables ruleset instead of the summary")
     sub.add_parser("interfaces", aliases=["if"],
                    help="the interfaces and their roles")
     sr = sub.add_parser("set-role", help="assign a role to an interface")
@@ -183,6 +198,9 @@ def main(argv=None):
     if not resp.get("ok"):
         print(f"error: {resp.get('error')}", file=sys.stderr)
         return 1
+    if args.cmd == "firewall" and getattr(args, "ruleset", False):
+        print(resp.get("ruleset", ""), end="")
+        return 0
     _print(args.cmd, resp)
     return 0
 

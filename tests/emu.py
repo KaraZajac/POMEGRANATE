@@ -153,8 +153,9 @@ def token(con):
 
 
 def pomctl_http(con, addr, args, tok=None, timeout=30):
-    """run ``pomctl --http @addr [...] @args`` in the guest; parse the reply"""
-    auth = f"--token {tok} " if tok else ""
+    """run ``pomctl --http @addr [...] @args`` in the guest; parse the reply.
+    The ``--token=`` form is used so a token beginning with ``-`` still parses."""
+    auth = f"--token={tok} " if tok else ""
     out = con.run(f"{_PY} -m pomegranate.cli --http {addr} {auth}--json {args}",
                   timeout) or []
     for line in out:
@@ -171,6 +172,19 @@ def ifup_addr(con, iface, cidr):
     """give @iface an address and bring it up, in the guest"""
     con.run(f"sudo ip addr add {cidr} dev {iface} 2>/dev/null; "
             f"sudo ip link set {iface} up; echo done", 20)
+
+
+def add_dummy(con, iface):
+    """create a dummy interface @iface in the guest and bring it up (loading
+    the dummy module first; ``ip link add`` does not always autoload it)"""
+    con.run(f"sudo modprobe dummy 2>/dev/null; "
+            f"sudo ip link add {iface} type dummy 2>/dev/null; "
+            f"sudo ip link set {iface} up; echo done", 20)
+
+
+def nft(con, args, timeout=20):
+    """run ``nft @args`` in the guest (as root); return the output lines"""
+    return con.run(f"sudo nft {args} 2>&1", timeout) or []
 
 
 def http_probe(con, addr, path="/health", timeout=20):
