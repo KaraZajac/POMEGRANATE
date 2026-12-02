@@ -101,6 +101,48 @@ def _print(cmd, resp):
         sel = resp.get("selected")
         if sel and sel != active:
             print(f"  kernel egress now: {sel}")
+    elif cmd == "modules":
+        print(f"{'MODULE':<12} {'SIDE':<6} {'TX':<4} RUNNING")
+        for m in resp["modules"]:
+            print(f"{m['name']:<12} {m['side']:<6} "
+                  f"{'yes' if m['transmits'] else 'no':<4} "
+                  f"{'yes' if m['running'] else 'no'}")
+    elif cmd == "module":
+        m = resp["module"]
+        print(f"{m['name']}: {'running' if m['running'] else 'stopped'}  "
+              f"side={m['side']}  transmits={'yes' if m['transmits'] else 'no'}")
+        st = m.get("status") or {}
+        if st:
+            print("  " + "  ".join(f"{k}={v}" for k, v in st.items()
+                                   if k != "channels"))
+    elif cmd == "recon":
+        st = resp.get("status", {})
+        line = "scanning" if st.get("scanning") else "stopped"
+        if st.get("channel"):
+            line += f" (ch {st['channel']})"
+        if st.get("audit"):
+            line += f"  audit={st['audit']}"
+        if st.get("error"):
+            line += f"  error={st['error']}"
+        print(f"recon: {line}")
+        aps = resp.get("access_points", [])
+        print(f"  access points ({len(aps)}):")
+        for a in aps:
+            print(f"    {a['bssid']}  {(a.get('ssid') or '<hidden>'):<24} "
+                  f"ch{a.get('channel') or '?'}/{a.get('band') or '?'}  "
+                  f"{(a.get('security') or '?'):<5}  {a.get('signal')} dBm  "
+                  f"x{a.get('beacons')}")
+        sts = resp.get("stations", [])
+        print(f"  stations ({len(sts)}):")
+        for s in sts:
+            tail = []
+            if s.get("name"):
+                tail.append(s["name"])
+            if s.get("associated"):
+                tail.append("-> " + s["associated"])
+            if s.get("probes"):
+                tail.append("probes: " + ",".join(s["probes"]))
+            print(f"    {s['mac']}  {' '.join(tail)}")
     elif cmd == "log":
         for row in resp["log"]:
             extra = {k: v for k, v in row.items()
@@ -142,6 +184,18 @@ def _request(args):
         return "firewall", {}
     if c == "uplink":
         return "uplink", {}
+    if c == "modules":
+        return "modules", {}
+    if c == "recon":
+        return "recon", {}
+    if c == "module":
+        kw = {"name": args.name}
+        if args.action == "configure":
+            if args.channels:
+                kw["channels"] = [int(x) for x in args.channels.split(",")]
+            if args.dwell is not None:
+                kw["dwell"] = args.dwell
+        return f"module.{args.action}", kw
     return "status", {}
 
 
@@ -165,6 +219,16 @@ def _build_parser():
                     help="print the nftables ruleset instead of the summary")
     sub.add_parser("uplink",
                    help="the uplinks, their preference, and the routing")
+    sub.add_parser("modules", help="the modules and what each is")
+    sub.add_parser("recon", help="the live recon picture (APs and stations)")
+    md = sub.add_parser("module", help="start/stop/status/configure a module")
+    md.add_argument("action",
+                    choices=["start", "stop", "status", "configure"])
+    md.add_argument("name")
+    md.add_argument("--channels",
+                    help="configure: channels to sweep, comma-separated")
+    md.add_argument("--dwell", type=float,
+                    help="configure: seconds to dwell per channel")
     sub.add_parser("interfaces", aliases=["if"],
                    help="the interfaces and their roles")
     sr = sub.add_parser("set-role", help="assign a role to an interface")

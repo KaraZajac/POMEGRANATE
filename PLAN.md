@@ -58,12 +58,17 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       (Increment 2: the append-only, time-stamped log — the engagement opening/close and every
       scope edit; module actions, captures and the GNSS position stamp fill in as those land.)
 
-## M3: Recon (feeds red and blue) ◐
-- ◐ Monitor-mode survey across 2.4 / 5 / 6 GHz: access points, clients, probe requests, with
+## M3: Recon (feeds red and blue) ☑
+- ☑ Monitor-mode survey across 2.4 / 5 / 6 GHz: access points, clients, probe requests, with
       signal and channel; our own parser, Kismet-style. (Increment 1: POMEGRANATE's own
-      radiotap + 802.11 parser (`dot11.py`) and the monitor capture (`sniff.py`) — the
-      foundation; the cross-band channel-hopping survey follows.)
-- ☐ The live picture the UIs and every other module read from.
+      radiotap + 802.11 parser (`dot11.py`) and the monitor capture (`sniff.py`). Increment 2:
+      the recon module — monitor mode on the audit radio and a channel-hopping sweep across the
+      bands; 6 GHz is in the parser and the band model, config-gated, with 2.4 and 5 GHz
+      exercised on the emulator's air.)
+- ☑ The live picture the UIs and every other module read from. (Increment 2: the access-point
+      and station tables built by `recon.Picture`, served over the API as `recon`, plus the
+      module framework (`module.py`) and lifecycle every later feature follows. The `events`
+      push stream comes with the UIs.)
 
 ## M4: Red modules ☐
 - ☐ Rogue access point (MANA-style: answer broadcast and directed probes), scope-gated.

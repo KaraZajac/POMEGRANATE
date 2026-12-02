@@ -23,6 +23,8 @@ import time
 from . import __version__, firewall, interfaces, uplink
 from . import engagement as eng
 from . import engagementlog
+from . import module as module_mod
+from . import recon as _recon            # noqa: F401 (registers the module)
 from . import roles as roles_mod
 from .api import DEFAULT_HTTP_PORT, recv_line, sock_path
 
@@ -46,6 +48,7 @@ class Daemon:
         self._up = {"available": uplink.available(), "applied": False,
                     "active": None, "forward": False, "orig_forward": None,
                     "error": None}
+        self._modules = module_mod.build(self)
 
     # --- request handlers: (self, req) -> reply dict -------------------
 
@@ -78,6 +81,57 @@ class Daemon:
         rep = uplink.report(self.state_dir)
         rep["ok"] = True
         return rep
+
+    # --- modules (recon is the first) ----------------------------------
+
+    def h_modules(self, req):
+        return {"ok": True,
+                "modules": [m.describe() for m in self._modules.values()]}
+
+    def _module(self, req):
+        m = self._modules.get(req.get("name"))
+        if m is None:
+            return None, {"ok": False,
+                          "error": f"unknown module: {req.get('name')!r}"}
+        return m, None
+
+    def h_module_status(self, req):
+        m, err = self._module(req)
+        return err or {"ok": True, "module": m.describe()}
+
+    def h_module_start(self, req):
+        m, err = self._module(req)
+        if err:
+            return err
+        try:
+            m.start()
+        except module_mod.ModuleError as e:
+            return {"ok": False, "error": str(e)}
+        return {"ok": True, "module": m.describe()}
+
+    def h_module_stop(self, req):
+        m, err = self._module(req)
+        if err:
+            return err
+        m.stop()
+        return {"ok": True, "module": m.describe()}
+
+    def h_module_configure(self, req):
+        m, err = self._module(req)
+        if err:
+            return err
+        kw = {k: v for k, v in req.items() if k not in ("op", "name")}
+        try:
+            m.configure(**kw)
+        except (module_mod.ModuleError, TypeError, ValueError) as e:
+            return {"ok": False, "error": str(e)}
+        return {"ok": True, "module": m.describe()}
+
+    def h_recon(self, req):
+        r = self._modules.get("recon")
+        if r is None:
+            return {"ok": False, "error": "recon not available"}
+        return {"ok": True, "status": r.status(), **r.picture()}
 
     def h_interfaces(self, req):
         roles = roles_mod.Roles(self.state_dir)
@@ -176,6 +230,12 @@ class Daemon:
         "token": h_token,
         "firewall": h_firewall,
         "uplink": h_uplink,
+        "modules": h_modules,
+        "module.status": h_module_status,
+        "module.start": h_module_start,
+        "module.stop": h_module_stop,
+        "module.configure": h_module_configure,
+        "recon": h_recon,
         "interfaces": h_interfaces,
         "set-role": h_set_role,
         "engagement": h_engagement,
@@ -191,6 +251,7 @@ class Daemon:
     # else — role and engagement changes, and the token itself — is gated, so
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "interfaces",
+                          "modules", "module.status", "recon",
                           "engagement", "engagement.log", "scope.check"})
 
     def handle(self, req, authenticated=False):
@@ -273,6 +334,12 @@ class Daemon:
                 pass
 
     def _cleanup(self):
+        for m in self._modules.values():        # stop work, hand radios back
+            try:
+                if m.running():
+                    m.stop()
+            except Exception:
+                pass
         self._stop_http()
         if self._fw["available"]:
             firewall.flush()                # leave no stale rules behind

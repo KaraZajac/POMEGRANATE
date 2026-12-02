@@ -118,11 +118,12 @@ metric, the path out that the firewall's NAT completes. `pomctl` is its first cl
 and is tested inside the emulated Flipper One, no hardware needed. See
 [docs/CORE.md](docs/CORE.md).
 
-**M3 is under way** — recon, the first module and the live picture the rest reads from.
-POMEGRANATE's own radiotap + 802.11 parser and a monitor-mode capture read the air — access
-points with their SSID, channel, band and security, and the device names clients leak; the
-cross-band channel-hopping survey and the live access-point / station tables follow. See
-[docs/RECON.md](docs/RECON.md).
+**M3 is done** — recon, the first module: a monitor-mode survey that hops channels across the
+bands and keeps the live picture the rest of POMEGRANATE reads from — an access-point table
+(SSID, channel, band, security, signal) and a station table (the SSIDs clients probe, who they
+associate with, the device names they leak), on POMEGRANATE's own radiotap + 802.11 parser. It
+also sets the module framework — `describe` / `configure` / `start` / `stop` / `status` — that
+every later feature follows. See [docs/RECON.md](docs/RECON.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

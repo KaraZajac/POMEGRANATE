@@ -169,8 +169,11 @@ def pomctl_http(con, addr, args, tok=None, timeout=30):
 
 
 def ifup_addr(con, iface, cidr):
-    """give @iface an address and bring it up, in the guest"""
-    con.run(f"sudo ip addr add {cidr} dev {iface} 2>/dev/null; "
+    """give @iface a static address and bring it up, in the guest — taking it
+    out of NetworkManager's hands first, so NM does not later flush the address
+    (NM manages the wired ports and will reconcile a manually-added one away)."""
+    con.run(f"sudo nmcli dev set {iface} managed no 2>/dev/null; "
+            f"sudo ip addr add {cidr} dev {iface} 2>/dev/null; "
             f"sudo ip link set {iface} up; echo done", 20)
 
 
