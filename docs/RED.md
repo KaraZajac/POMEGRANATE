@@ -64,6 +64,27 @@ onto a rogue AP, and how a handshake is shaken loose for the capture module.
 - Raw injection off its own monitor vif (radio.py) — the same path recon
   captures on.
 
+### Increment 3 — handshake and PMKID capture
+
+The evidence engine: it listens for the WPA 4-way handshake and the RSN PMKID and
+writes them in hashcat's **22000** format for off-device cracking — the device
+never cracks. It transmits nothing; pair it with deauth to shake a handshake
+loose.
+
+- **The module** (`pomegranate/capture.py`): `side: red`, needs an `audit`
+  radio, `transmits: false`. `configure` sets the channel to dwell on; `start`
+  monitors it and feeds every frame to a collector. A **PMKID** comes from a
+  single message 1 (the RSN PMKID KDE — no client need finish associating); a
+  **handshake** is message 1's ANonce paired with message 2's MIC. Each capture
+  is appended to a `.22000` file under the state directory and stamped into the
+  engagement log by the **SHA-256** of its line. The EAPOL parser and the 22000
+  formatting are pure and exhaustively unit-tested, apart from the radio.
+- **Hearing other stations** (`radio.py`): a plain MT7921 monitor drops unicast
+  between other stations (the RX filter's `DROP_OTHER_UC` bit), so it hears
+  beacons but not a handshake between two other devices. `monitor_up` now clears
+  it — via mt76's register debugfs, as FlipCTL's monitor claim does — so capture
+  (and recon's station table) see unicast.
+
 ## Running it
 
 ```
@@ -79,6 +100,11 @@ bin/pomctl module stop rogue-ap
 bin/pomctl scope-add allow bssid 02:00:00:50:4f:4d
 bin/pomctl module configure deauth --bssid 02:00:00:50:4f:4d --channel 6 --count 64
 bin/pomctl module start deauth                     # a bounded flood; --client MAC to target one
+
+# handshake / PMKID capture (pair with deauth to force a re-handshake)
+bin/pomctl module configure capture --channel 6
+bin/pomctl module start capture
+bin/pomctl capture                                 # the handshakes and PMKIDs, in 22000 format
 ```
 
 ## Testing it
@@ -88,6 +114,7 @@ Fast host-side unit checks (no emulator, under a second):
 ```
 python3 tests/rogueap_unit.py   # what it declares, configure validation, the transmit gate
 python3 tests/deauth_unit.py    # the frames it builds, and the scope gate
+python3 tests/capture_unit.py   # the EAPOL parser, the 22000 lines, the collector
 ```
 
 And end to end against the emulator — it boots a Flipper One with the shared air
@@ -97,15 +124,14 @@ join (and an out-of-scope SSID be refused on the device):
 ```
 python3 tests/rogueap_check.py  # the rogue AP: AP mode, a client joins, scope-gated, logged
 python3 tests/deauth_check.py   # the deauth: a flood reaches the air, clients drop, scope-gated
+python3 tests/capture_check.py  # two devices: one injects a handshake, the other captures it
 ```
 
-Run the device checks one at a time. Needs a Flipper OS build in the emulator
-(its `scripts/fetch_os.py`). Standard library only.
+Run the device checks one at a time (`capture_check` boots two). Needs a Flipper
+OS build in the emulator (its `scripts/fetch_os.py`). Standard library only.
 
 ## Next
 
-- Capture: the 4-way handshake and PMKID off the audit radio (and off a client a
-  deauth knocks loose), to crackable formats for off-device cracking.
 - Captive / evil portal: DNS and a web server behind the rogue AP, with the
   internet path the uplink already provides.
 - Enterprise evil twin (802.1X/EAP) and the WPA3 transition-mode downgrade test.

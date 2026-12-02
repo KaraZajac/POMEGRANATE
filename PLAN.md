@@ -76,7 +76,11 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       AP mode, scope-gated at the core — `authorize_transmit`, fail-closed, logged — so a
       client associates and a MITM path runs behind it; answers broadcast probes, directed
       Karma/MANA answering is a de-prioritised later refinement. First transmitting module.)
-- ☐ Handshake (4-way) and PMKID capture → crackable formats, off-device cracking.
+- ☑ Handshake (4-way) and PMKID capture → crackable formats, off-device cracking. (Increment 3:
+      the `capture` module listens on the audit radio for the WPA 4-way handshake (ANonce + MIC)
+      and the RSN PMKID, writes them in hashcat 22000 format, and stamps each into the log by
+      SHA-256; a monitor that hears other stations' unicast (clearing the MT7921's
+      DROP_OTHER_UC). Passive; pairs with deauth.)
 - ☐ Captive / evil portal (DNS + web) with an internet path behind it.
 - ☑ Deauthentication, scope-gated and logged. (Increment 2: the `deauth` module injects
       deauthentication frames off a monitor interface — a broadcast flood or a frame at one

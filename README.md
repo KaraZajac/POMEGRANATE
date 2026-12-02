@@ -132,7 +132,9 @@ it does only inside an engagement that may transmit and only for an SSID in scop
 and logged. It is the first transmitting module, and the whole spine carries it: the scope
 gate, the firewall's client zone, the uplink NAT, and recon's picture. **Deauthentication** is
 there too — a scope-gated flood that clears a BSS or targets one client, to move clients onto
-the rogue AP. See [docs/RED.md](docs/RED.md).
+the rogue AP — and **handshake / PMKID capture**, which listens for the WPA 4-way handshake and
+the RSN PMKID and writes them in hashcat's 22000 format for off-device cracking, each stamped
+into the log by content hash. See [docs/RED.md](docs/RED.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

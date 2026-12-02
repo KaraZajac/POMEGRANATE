@@ -221,7 +221,7 @@ class Frame:
         "type", "subtype", "name", "category",
         "to_ds", "from_ds", "more_frag", "retry", "protected",
         "addr1", "addr2", "addr3", "bssid", "transmitter", "receiver",
-        "ssid", "security", "dev_name", "dev_type")
+        "ssid", "security", "dev_name", "dev_type", "raw")
 
     def __init__(self):
         for s in self.__slots__:
@@ -267,6 +267,7 @@ def parse(buf):
     if len(body) < 10:
         f.error = "runt"
         return f
+    f.raw = body                            # the 802.11 frame (FCS stripped)
 
     fc0, flags = body[0], body[1]
     f.type = (fc0 >> 2) & 3

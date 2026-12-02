@@ -24,6 +24,7 @@ from . import __version__, firewall, interfaces, uplink
 from . import engagement as eng
 from . import engagementlog
 from . import module as module_mod
+from . import capture as _capture        # noqa: F401 (registers the module)
 from . import deauth as _deauth          # noqa: F401 (registers the module)
 from . import recon as _recon            # noqa: F401 (registers the module)
 from . import rogueap as _rogueap        # noqa: F401 (registers the module)
@@ -134,6 +135,12 @@ class Daemon:
         if r is None:
             return {"ok": False, "error": "recon not available"}
         return {"ok": True, "status": r.status(), **r.picture()}
+
+    def h_capture(self, req):
+        cap = self._modules.get("capture")
+        if cap is None:
+            return {"ok": False, "error": "capture not available"}
+        return {"ok": True, "status": cap.status(), "captures": cap.captures()}
 
     def h_interfaces(self, req):
         roles = roles_mod.Roles(self.state_dir)
@@ -265,6 +272,7 @@ class Daemon:
         "module.stop": h_module_stop,
         "module.configure": h_module_configure,
         "recon": h_recon,
+        "capture": h_capture,
         "interfaces": h_interfaces,
         "set-role": h_set_role,
         "engagement": h_engagement,
@@ -280,7 +288,7 @@ class Daemon:
     # else — role and engagement changes, and the token itself — is gated, so
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "interfaces",
-                          "modules", "module.status", "recon",
+                          "modules", "module.status", "recon", "capture",
                           "engagement", "engagement.log", "scope.check"})
 
     def handle(self, req, authenticated=False):

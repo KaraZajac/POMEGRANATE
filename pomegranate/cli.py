@@ -101,6 +101,17 @@ def _print(cmd, resp):
         sel = resp.get("selected")
         if sel and sel != active:
             print(f"  kernel egress now: {sel}")
+    elif cmd == "capture":
+        st = resp.get("status", {})
+        print(f"capture: {'running' if st.get('running') else 'stopped'}"
+              + (f" (ch {st['channel']})" if st.get("channel") else "")
+              + f"  handshakes {st.get('handshakes', 0)}  "
+              f"pmkids {st.get('pmkids', 0)}")
+        if st.get("file"):
+            print(f"  file: {st['file']}")
+        for cap in resp.get("captures", []):
+            print(f"  {cap['kind']:<9} {cap['ap']} <- {cap['sta']}  "
+                  f"{cap.get('essid') or '?'}  {cap['hash'][:12]}")
     elif cmd == "modules":
         print(f"{'MODULE':<12} {'SIDE':<6} {'TX':<4} RUNNING")
         for m in resp["modules"]:
@@ -188,6 +199,8 @@ def _request(args):
         return "modules", {}
     if c == "recon":
         return "recon", {}
+    if c == "capture":
+        return "capture", {}
     if c == "module":
         kw = {"name": args.name}
         if args.action == "configure":
@@ -237,6 +250,7 @@ def _build_parser():
                    help="the uplinks, their preference, and the routing")
     sub.add_parser("modules", help="the modules and what each is")
     sub.add_parser("recon", help="the live recon picture (APs and stations)")
+    sub.add_parser("capture", help="captured handshakes and PMKIDs (hashcat 22000)")
     md = sub.add_parser("module", help="start/stop/status/configure a module")
     md.add_argument("action",
                     choices=["start", "stop", "status", "configure"])

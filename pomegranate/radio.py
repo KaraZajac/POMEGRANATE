@@ -83,7 +83,32 @@ def monitor_up(iface, mon=MON):
         monitor_down(mon)
         raise OSError(f"ip link set {mon} up failed: "
                       f"{(up.stderr.strip() if up else 'ip not found')}")
+    _hear_other_unicast(phy)            # so the monitor hears other stations
     return mon
+
+
+# The MT7921 drops unicast between other stations (the DROP_OTHER_UC bit of the
+# RX filter) by default, so a plain monitor hears only broadcast/multicast —
+# beacons and probes, but not a 4-way handshake between two other devices.
+# Clearing it (via mt76's register debugfs, as FlipCTL's monitor claim does) is
+# what makes capture, and recon's station table, see unicast. Best-effort and
+# MT7921-specific; harmless where the debugfs is absent.
+_RXFILTER_REG = 0x820e5000
+_DROP_OTHER_UC = 0x40000
+
+
+def _hear_other_unicast(phy):
+    base = f"/sys/kernel/debug/ieee80211/{phy}/mt76"
+    try:
+        with open(f"{base}/regidx", "w") as f:
+            f.write(str(_RXFILTER_REG))
+        with open(f"{base}/regval") as f:
+            val = int(f.read().strip(), 0)
+        with open(f"{base}/regval", "w") as f:
+            f.write(str(val & ~_DROP_OTHER_UC))
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def monitor_down(mon=MON):
