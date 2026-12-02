@@ -201,6 +201,20 @@ def ipfwd(con, timeout=10):
     return out[0].strip() if out else ""
 
 
+def start_medium(name, log_path, *args):
+    """start FlipperOneEmu's wifi_air.py as the shared-air medium for device
+    @name, on the host; return the Popen (terminate it when done). Logs to
+    @log_path. Used by the tests that need traffic on the air (a client that
+    joins a rogue AP, say)."""
+    f = open(log_path, "w")
+    try:
+        return subprocess.Popen(
+            [sys.executable, str(_EMU / "scripts" / "wifi_air.py"), "-n", name,
+             *args], stdout=f, stderr=subprocess.STDOUT)
+    finally:
+        f.close()                       # the child keeps its own dup of the fd
+
+
 def ship_text(con, text, name):
     """write @text into the guest as /tmp/<name> (base64 over the console);
     return its guest path"""

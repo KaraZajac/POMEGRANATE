@@ -69,3 +69,16 @@ def register(cls):
 def build(core):
     """instantiate every registered module, bound to @core"""
     return {name: cls(core) for name, cls in REGISTRY.items()}
+
+
+def audit_wifi(state_dir):
+    """the name of the Wi-Fi interface holding the ``audit`` role, or None —
+    the radio the audit modules (recon, rogue AP, …) work on"""
+    from . import interfaces                  # local: avoid an import cycle
+    from . import roles as roles_mod
+    roles = roles_mod.Roles(state_dir)
+    for rec in interfaces.discover():
+        if rec["kind"] == interfaces.WIFI and \
+                roles.of(rec["name"]) == roles_mod.AUDIT:
+            return rec["name"]
+    return None

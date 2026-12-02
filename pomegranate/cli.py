@@ -195,6 +195,14 @@ def _request(args):
                 kw["channels"] = [int(x) for x in args.channels.split(",")]
             if args.dwell is not None:
                 kw["dwell"] = args.dwell
+            if args.ssid is not None:
+                kw["ssid"] = args.ssid
+            if args.channel is not None:
+                kw["channel"] = args.channel
+            if args.security is not None:
+                kw["security"] = args.security
+            if args.psk is not None:
+                kw["psk"] = args.psk
         return f"module.{args.action}", kw
     return "status", {}
 
@@ -226,9 +234,15 @@ def _build_parser():
                     choices=["start", "stop", "status", "configure"])
     md.add_argument("name")
     md.add_argument("--channels",
-                    help="configure: channels to sweep, comma-separated")
+                    help="configure (recon): channels to sweep, comma-separated")
     md.add_argument("--dwell", type=float,
-                    help="configure: seconds to dwell per channel")
+                    help="configure (recon): seconds to dwell per channel")
+    md.add_argument("--ssid", help="configure (rogue-ap): the SSID to raise")
+    md.add_argument("--channel", type=int,
+                    help="configure (rogue-ap): the channel")
+    md.add_argument("--security", choices=["open", "wpa2"],
+                    help="configure (rogue-ap): open or wpa2")
+    md.add_argument("--psk", help="configure (rogue-ap): the WPA2 passphrase")
     sub.add_parser("interfaces", aliases=["if"],
                    help="the interfaces and their roles")
     sr = sub.add_parser("set-role", help="assign a role to an interface")

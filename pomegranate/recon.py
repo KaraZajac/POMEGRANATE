@@ -15,9 +15,8 @@ without a radio.
 import threading
 import time
 
-from . import interfaces, radio, sniff
-from . import roles as roles_mod
-from .module import Module, ModuleError, register
+from . import radio, sniff
+from .module import Module, ModuleError, audit_wifi, register
 
 BROADCAST = "ff:ff:ff:ff:ff:ff"
 
@@ -185,12 +184,7 @@ class Recon(Module):
     # --- internals -----------------------------------------------------
 
     def _audit_iface(self):
-        roles = roles_mod.Roles(self.core.state_dir)
-        for rec in interfaces.discover():
-            if rec["kind"] == interfaces.WIFI and \
-                    roles.of(rec["name"]) == roles_mod.AUDIT:
-                return rec["name"]
-        return None
+        return audit_wifi(self.core.state_dir)
 
     def _run(self):
         try:

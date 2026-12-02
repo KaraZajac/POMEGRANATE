@@ -125,6 +125,14 @@ associate with, the device names they leak), on POMEGRANATE's own radiotap + 802
 also sets the module framework — `describe` / `configure` / `start` / `stop` / `status` — that
 every later feature follows. See [docs/RECON.md](docs/RECON.md).
 
+**M4 is under way** — the red modules, starting with the **rogue access point**: it raises an
+access point on the audit radio (impersonating a network so clients associate and a
+man-in-the-middle flow runs behind it) — but only after the core's transmit gate agrees, which
+it does only inside an engagement that may transmit and only for an SSID in scope, fail-closed
+and logged. It is the first transmitting module, and the whole spine carries it: the scope
+gate, the firewall's client zone, the uplink NAT, and recon's picture. See
+[docs/RED.md](docs/RED.md).
+
 See [PLAN.md](PLAN.md) for the order of work.
 
 ## License

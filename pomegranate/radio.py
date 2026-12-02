@@ -11,8 +11,10 @@ modules) do not each reinvent the dance.
 import os
 import shutil
 import subprocess
+import time
 
 MON = "pom0"                    # the monitor interface recon owns
+AP_CONF = "/run/pomegranate/rogueap.conf"
 _TOOLS = {}
 
 
@@ -99,3 +101,76 @@ def set_channel(mon, channel):
 def link_up(iface):
     """bring @iface back up (after monitor teardown)"""
     _run("ip", "link", "set", iface, "up")
+
+
+# --- access-point mode (the rogue AP) ------------------------------------
+
+def channel_to_freq(channel):
+    """the centre frequency in MHz for a channel, 2.4 or 5 GHz, or None"""
+    ch = int(channel)
+    if ch == 14:
+        return 2484
+    if 1 <= ch <= 13:
+        return 2407 + 5 * ch
+    if 36 <= ch <= 177:
+        return 5000 + 5 * ch
+    return None
+
+
+def ap_up(iface, ssid, channel, security="open", psk=None):
+    """raise an access point on @iface with wpa_supplicant's AP mode (hostapd is
+    not in the image; this is the native driver path). Returns @iface, or raises
+    OSError if the interface does not enter AP mode."""
+    freq = channel_to_freq(channel)
+    if not freq:
+        raise OSError(f"unsupported channel {channel}")
+    net = [f'ssid="{ssid}"', "mode=2", f"frequency={freq}"]
+    if security == "open":
+        net.append("key_mgmt=NONE")
+    elif security == "wpa2":
+        if not psk:
+            raise OSError("wpa2 needs a psk")
+        net += ["key_mgmt=WPA-PSK", "proto=RSN", "pairwise=CCMP", f'psk="{psk}"']
+    else:
+        raise OSError(f"unsupported security {security!r}")
+    conf = ("ctrl_interface=/run/wpa_supplicant\nnetwork={\n " +
+            "\n ".join(net) + "\n}\n")
+
+    _run("rfkill", "unblock", "wifi")                   # best-effort
+    _run("nmcli", "dev", "set", iface, "managed", "no")  # best-effort
+    _run("wpa_cli", "-i", iface, "terminate")            # clear any stale one
+    try:
+        os.makedirs("/run/pomegranate", exist_ok=True)
+        with open(AP_CONF, "w") as f:
+            f.write(conf)
+    except OSError as e:
+        raise OSError(f"cannot write the AP config: {e}")
+    _run("ip", "link", "set", iface, "down")
+    r = _run("wpa_supplicant", "-B", "-i", iface, "-c", AP_CONF,
+             "-f", "/tmp/pom-wpa.log", timeout=30)
+    if r is None or r.returncode != 0:
+        raise OSError("wpa_supplicant failed: "
+                      + (r.stderr.strip() if r else "not found"))
+    for _ in range(4):                                   # it comes up async
+        time.sleep(1)
+        info = _run("iw", "dev", iface, "info")
+        if info and "type AP" in info.stdout:
+            return iface
+    ap_down(iface)
+    raise OSError("interface did not enter AP mode")
+
+
+def ap_down(iface):
+    """stop the access point and hand the interface back (via the control
+    socket, never a broad process kill)"""
+    _run("wpa_cli", "-i", iface, "terminate")
+    _run("ip", "link", "set", iface, "up")
+
+
+def ap_stations(iface):
+    """the MACs of the stations associated to the AP on @iface"""
+    r = _run("iw", "dev", iface, "station", "dump")
+    if not r or r.returncode != 0:
+        return []
+    return [line.split()[1] for line in r.stdout.splitlines()
+            if line.strip().startswith("Station ")]

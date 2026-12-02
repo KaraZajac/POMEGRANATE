@@ -25,6 +25,7 @@ from . import engagement as eng
 from . import engagementlog
 from . import module as module_mod
 from . import recon as _recon            # noqa: F401 (registers the module)
+from . import rogueap as _rogueap        # noqa: F401 (registers the module)
 from . import roles as roles_mod
 from .api import DEFAULT_HTTP_PORT, recv_line, sock_path
 
@@ -167,6 +168,33 @@ class Daemon:
 
     def _store(self):
         return eng.Store(self.state_dir)
+
+    # --- the transmit gate, for a transmitting module ------------------
+
+    def authorize_transmit(self, kind, value, module=None):
+        """decide — at the core, once — whether @module may transmit against
+        @value (an SSID, BSSID, …). It must have an engagement that may transmit
+        and @value must be in scope; the decision is logged. Returns (ok, why).
+        A transmitting module calls this before it touches the air, so a bug in
+        a module cannot put a transmission out of scope."""
+        e = self._store().active()
+        if e is None:
+            return False, "no active engagement"
+        ok, why = e.can_transmit()
+        if not ok:
+            return False, why
+        in_scope, why = e.in_scope(kind, value)
+        if not in_scope:
+            return False, f"{kind} {value!r} is out of scope ({why})"
+        e.log({"event": "transmit.authorized", "module": module,
+               "kind": kind, "value": value})
+        return True, "in scope, may transmit"
+
+    def log_event(self, **fields):
+        """append @fields to the active engagement's log, if one is open"""
+        e = self._store().active()
+        if e is not None:
+            e.log(fields)
 
     def h_engagement(self, req):
         e = self._store().active()

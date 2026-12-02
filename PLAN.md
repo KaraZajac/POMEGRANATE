@@ -70,8 +70,12 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       module framework (`module.py`) and lifecycle every later feature follows. The `events`
       push stream comes with the UIs.)
 
-## M4: Red modules ☐
-- ☐ Rogue access point (MANA-style: answer broadcast and directed probes), scope-gated.
+## M4: Red modules ◐
+- ☑ Rogue access point (MANA-style: answer broadcast and directed probes), scope-gated.
+      (Increment 1: the `rogue-ap` module raises an AP on the audit radio via wpa_supplicant's
+      AP mode, scope-gated at the core — `authorize_transmit`, fail-closed, logged — so a
+      client associates and a MITM path runs behind it; answers broadcast probes, directed
+      Karma/MANA answering is a de-prioritised later refinement. First transmitting module.)
 - ☐ Handshake (4-way) and PMKID capture → crackable formats, off-device cracking.
 - ☐ Captive / evil portal (DNS + web) with an internet path behind it.
 - ☐ Deauthentication, scope-gated and logged.
