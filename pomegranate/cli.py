@@ -203,6 +203,14 @@ def _request(args):
                 kw["security"] = args.security
             if args.psk is not None:
                 kw["psk"] = args.psk
+            if args.bssid is not None:
+                kw["bssid"] = args.bssid
+            if args.client is not None:
+                kw["client"] = args.client
+            if args.count is not None:
+                kw["count"] = args.count
+            if args.interval is not None:
+                kw["interval"] = args.interval
         return f"module.{args.action}", kw
     return "status", {}
 
@@ -243,6 +251,13 @@ def _build_parser():
     md.add_argument("--security", choices=["open", "wpa2"],
                     help="configure (rogue-ap): open or wpa2")
     md.add_argument("--psk", help="configure (rogue-ap): the WPA2 passphrase")
+    md.add_argument("--bssid", help="configure (deauth): the target BSSID")
+    md.add_argument("--client",
+                    help="configure (deauth): one client's MAC (else broadcast)")
+    md.add_argument("--count", type=int,
+                    help="configure (deauth): frames to send (0 = until stopped)")
+    md.add_argument("--interval", type=float,
+                    help="configure (deauth): seconds between frames")
     sub.add_parser("interfaces", aliases=["if"],
                    help="the interfaces and their roles")
     sr = sub.add_parser("set-role", help="assign a role to an interface")

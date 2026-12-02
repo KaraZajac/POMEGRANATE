@@ -130,8 +130,9 @@ access point on the audit radio (impersonating a network so clients associate an
 man-in-the-middle flow runs behind it) — but only after the core's transmit gate agrees, which
 it does only inside an engagement that may transmit and only for an SSID in scope, fail-closed
 and logged. It is the first transmitting module, and the whole spine carries it: the scope
-gate, the firewall's client zone, the uplink NAT, and recon's picture. See
-[docs/RED.md](docs/RED.md).
+gate, the firewall's client zone, the uplink NAT, and recon's picture. **Deauthentication** is
+there too — a scope-gated flood that clears a BSS or targets one client, to move clients onto
+the rogue AP. See [docs/RED.md](docs/RED.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

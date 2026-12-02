@@ -47,6 +47,23 @@ Recon and the rogue AP both want the audit radio (one in monitor mode, one in AP
 mode); run one at a time for now — an arbitration so they share or hand off is a
 later increment.
 
+### Increment 2 — deauthentication
+
+Deauthentication knocks clients off an access point — a broadcast flood that
+clears a whole BSS, or a frame aimed at one client. It is how a client is moved
+onto a rogue AP, and how a handshake is shaken loose for the capture module.
+
+- **The module** (`pomegranate/deauth.py`): `side: red`, needs an `audit` radio,
+  `transmits: true`. `configure` takes the target `bssid`, an optional `client`
+  (else a broadcast flood), the `channel`, and the flood's `count` and
+  `interval`. `start` passes the BSSID — and the client, if one is named —
+  through the core's transmit gate, then injects the frames off a monitor
+  interface; `stop` ends it, and a bounded flood ends itself. Each frame spoofs
+  the AP: the source and BSSID are the target, the receiver is the client or
+  broadcast. `status` reports the frames sent.
+- Raw injection off its own monitor vif (radio.py) — the same path recon
+  captures on.
+
 ## Running it
 
 ```
@@ -57,6 +74,11 @@ bin/pomctl module configure rogue-ap --ssid Acme-Guest --channel 6
 bin/pomctl module start rogue-ap                   # refused unless in scope + may transmit
 bin/pomctl module status rogue-ap                  # the SSID, and the clients that joined
 bin/pomctl module stop rogue-ap
+
+# deauthentication (scope-gated on the BSSID)
+bin/pomctl scope-add allow bssid 02:00:00:50:4f:4d
+bin/pomctl module configure deauth --bssid 02:00:00:50:4f:4d --channel 6 --count 64
+bin/pomctl module start deauth                     # a bounded flood; --client MAC to target one
 ```
 
 ## Testing it
@@ -65,6 +87,7 @@ Fast host-side unit checks (no emulator, under a second):
 
 ```
 python3 tests/rogueap_unit.py   # what it declares, configure validation, the transmit gate
+python3 tests/deauth_unit.py    # the frames it builds, and the scope gate
 ```
 
 And end to end against the emulator — it boots a Flipper One with the shared air
@@ -73,6 +96,7 @@ join (and an out-of-scope SSID be refused on the device):
 
 ```
 python3 tests/rogueap_check.py  # the rogue AP: AP mode, a client joins, scope-gated, logged
+python3 tests/deauth_check.py   # the deauth: a flood reaches the air, clients drop, scope-gated
 ```
 
 Run the device checks one at a time. Needs a Flipper OS build in the emulator
@@ -84,5 +108,4 @@ Run the device checks one at a time. Needs a Flipper OS build in the emulator
   deauth knocks loose), to crackable formats for off-device cracking.
 - Captive / evil portal: DNS and a web server behind the rogue AP, with the
   internet path the uplink already provides.
-- Deauthentication: scope-gated and logged, to move clients onto the rogue AP.
 - Enterprise evil twin (802.1X/EAP) and the WPA3 transition-mode downgrade test.

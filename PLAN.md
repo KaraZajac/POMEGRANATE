@@ -78,7 +78,9 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       Karma/MANA answering is a de-prioritised later refinement. First transmitting module.)
 - ☐ Handshake (4-way) and PMKID capture → crackable formats, off-device cracking.
 - ☐ Captive / evil portal (DNS + web) with an internet path behind it.
-- ☐ Deauthentication, scope-gated and logged.
+- ☑ Deauthentication, scope-gated and logged. (Increment 2: the `deauth` module injects
+      deauthentication frames off a monitor interface — a broadcast flood or a frame at one
+      client — gated at the core on the BSSID, and the client when named; logged.)
 - ☐ Enterprise evil twin (802.1X/EAP): does the client check the server cert; capture the
       identity/hash if it does not.
 - ☐ WPA3 transition-mode downgrade test.

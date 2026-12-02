@@ -24,6 +24,7 @@ from . import __version__, firewall, interfaces, uplink
 from . import engagement as eng
 from . import engagementlog
 from . import module as module_mod
+from . import deauth as _deauth          # noqa: F401 (registers the module)
 from . import recon as _recon            # noqa: F401 (registers the module)
 from . import rogueap as _rogueap        # noqa: F401 (registers the module)
 from . import roles as roles_mod
