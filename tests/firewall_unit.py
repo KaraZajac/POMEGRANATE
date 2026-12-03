@@ -58,6 +58,15 @@ def main():
     c("the MITM path is accepted and NATed (CLIENTS -> UPLINK)",
       'iifname { "wlan0" } oifname { "end1" } accept' in full and
       'iifname { "wlan0" } oifname { "end1" } masquerade' in full, full)
+    c("clients are admitted to the device's captive services (DHCP/DNS + the "
+      "portal's HTTP)",
+      'iifname { "wlan0" } udp dport { 53, 67 } accept' in full and
+      'iifname { "wlan0" } tcp dport { 53, 80 } accept' in full, full)
+    c("stray client DNS and HTTP are redirected to the portal on the device",
+      "hook prerouting priority dstnat" in full and
+      'iifname { "wlan0" } udp dport 53 redirect to :53' in full and
+      'iifname { "wlan0" } tcp dport 53 redirect to :53' in full and
+      'iifname { "wlan0" } tcp dport 80 redirect to :80' in full, full)
     c("management is isolated from client and target zones",
       'iifname { "wlan0", "end2" } oifname { "end0" } '
       'log prefix "pom-drop-mgmt " drop' in full, full)
@@ -75,9 +84,18 @@ def main():
 
     # 4. nothing assigned: a valid default-drop ruleset, no NAT, no empty sets
     empty = fw.ruleset({"mgmt": [], "uplink": [], "clients": [], "target": []})
-    c("with nothing assigned: default-drop, no NAT chain, still valid",
+    c("with nothing assigned: default-drop, no NAT/redirect chains, still valid",
       "policy drop" in empty and "masquerade" not in empty and
-      "postrouting" not in empty, empty)
+      "postrouting" not in empty and "prerouting" not in empty and
+      "redirect" not in empty, empty)
+
+    # a client zone but no uplink: the captive redirect is present (it does not
+    # need an uplink), but there is no NAT masquerade path
+    cn = fw.ruleset({"mgmt": [], "uplink": [], "clients": ["wlan0"],
+                     "target": []})
+    c("with clients but no uplink: the captive redirect is present, no NAT",
+      "redirect to :80" in cn and "prerouting" in cn and
+      "masquerade" not in cn and "postrouting" not in cn, cn)
 
     # 5. an empty interface set is never emitted (would be an nft syntax error)
     c("no empty interface set is ever emitted, in any ruleset",

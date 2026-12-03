@@ -86,8 +86,12 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       web server that answers the OS captive-portal probes, serves a sign-in page, and
       captures a submitted login — the plaintext to an on-disk evidence file, the username
       and a hash to the engagement log and the API. It rides behind the rogue AP (transmits
-      nothing); the internet path behind it is M2's uplink NAT. Landing a client on it —
-      DHCP, a firewall admit, a redirect — is the next increment.)
+      nothing); the internet path behind it is M2's uplink NAT. Increment 5 lands a client on
+      it: the `dhcp` module — our own stdlib DHCPv4 server handing leases in the portal's subnet
+      with the device as router and DNS, bound to the audit radio (udp/67) — plus the firewall's
+      admit of the CLIENTS zone to the portal's HTTP and a prerouting redirect of stray client
+      DNS/HTTP to the device, so an associated client is pointed at the portal and out the uplink.
+      An IP-speaking emulated client to drive it over the air end to end is FlipperOneEmu work.)
 - ☑ Deauthentication, scope-gated and logged. (Increment 2: the `deauth` module injects
       deauthentication frames off a monitor interface — a broadcast flood or a frame at one
       client — gated at the core on the BSSID, and the client when named; logged.)

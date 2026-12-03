@@ -116,10 +116,42 @@ are kept as evidence.
 - **Addressing** (`radio.py`): `address_add` / `address_del` put the portal's
   gateway address on the interface (the one place that drives `ip`).
 
-What makes a real client *land* on the portal — DHCP for the AP's clients, a
-firewall rule admitting the client zone to the portal's DNS and HTTP, and a
-redirect of stray traffic to it — is the next increment; this one is the portal
-itself, verified by driving its DNS and HTTP directly on the device.
+### Increment 5 — landing a client (DHCP + the captive firewall)
+
+The portal, the rogue AP and the uplink were separate pieces; this increment is
+the plumbing that makes an associated client actually *land* on the portal and
+route out — a continuous man-in-the-middle. Three parts:
+
+- **The DHCP server** (`pomegranate/dhcp.py`): `side: red`, needs an `audit`
+  radio, `transmits: false`. A rogue AP's client has no address until something
+  answers its DHCP; the image has no dnsmasq and POMEGRANATE is stdlib-only, so
+  this is our own small DHCPv4 server. `configure` takes the gateway `address`
+  (the device's IP on the client subnet), the `pool-start`/`pool-end`, the `dns`
+  to hand out (default: the gateway, so lookups go to the portal's resolver) and
+  the `lease` time. `start` puts the gateway address on the audit interface
+  (idempotent — the portal may share it) and binds a UDP server to `udp/67` on
+  that interface only (`SO_BINDTODEVICE`), so it never answers DHCP on the uplink
+  or management. It hands a client an address in the pool with the device as its
+  router and DNS. The packet codec and the lease pool are pure and unit-tested; a
+  full `DISCOVER → OFFER → REQUEST → ACK` runs over loopback with no radio.
+- **The captive firewall** (`firewall.py`): the `CLIENTS` zone is admitted to the
+  device's own captive services — DHCP and DNS (udp 53/67, tcp 53) and now the
+  portal's web server (tcp 80) — so an associated client reaches the portal on
+  the device, but still never management. A **prerouting redirect** bends a
+  client's stray `:53` and `:80` to the device even if it ignores the handed-out
+  resolver and gateway; HTTPS is left to forward out (no certificate to terminate
+  it). This is static `CLIENTS`-zone policy, rebuilt atomically with the rest.
+- **The internet path** behind it is M2's `CLIENTS → UPLINK` accept + NAT and IP
+  forwarding, already there.
+
+So the loop is now continuous: the rogue AP associates a client, `dhcp` gives it
+an address pointed at the device, the firewall admits it to the portal and
+redirects its stray traffic there, the portal harvests, and the uplink NAT
+carries the rest out. The emulator's built-in Wi-Fi clients associate but speak
+no IP (no DHCP) — an IP-speaking client is FlipperOneEmu work (extend
+`wifi_air.py`'s client, or run a second Flipper as a station) — so the lease is
+verified on the device against the real server over loopback, and the firewall
+is verified by the real `nft`.
 
 ## Running it
 
@@ -146,6 +178,12 @@ bin/pomctl capture                                 # the handshakes and PMKIDs, 
 bin/pomctl module configure portal --address 10.42.0.1/24 --title "Airport Wi-Fi"
 bin/pomctl module start portal                     # the sign-in page harvests credentials
 bin/pomctl portal                                  # the captures: username + hash (plaintext in the evidence file)
+
+# DHCP, so an associated client gets an address pointed at the device (lands it
+# on the portal). Share the portal's subnet; the firewall admits + redirects it.
+bin/pomctl module configure dhcp --address 10.42.0.1/24 --pool-start 10.42.0.100 --pool-end 10.42.0.200
+bin/pomctl module start dhcp
+bin/pomctl dhcp                                    # the pool, and the leases handed out
 ```
 
 ## Testing it
@@ -157,6 +195,8 @@ python3 tests/rogueap_unit.py   # what it declares, configure validation, the tr
 python3 tests/deauth_unit.py    # the frames it builds, and the scope gate
 python3 tests/capture_unit.py   # the EAPOL parser, the 22000 lines, the collector
 python3 tests/portal_unit.py    # the DNS responder, the sign-in page, credential capture
+python3 tests/dhcp_unit.py      # the packet codec, the lease pool, a DISCOVER->ACK round-trip
+python3 tests/firewall_unit.py  # the zone ruleset: the captive admit + redirect, isolation
 ```
 
 And end to end against the emulator — it boots a Flipper One with the shared air
@@ -168,6 +208,7 @@ python3 tests/rogueap_check.py  # the rogue AP: AP mode, a client joins, scope-g
 python3 tests/deauth_check.py   # the deauth: a flood reaches the air, clients drop, scope-gated
 python3 tests/capture_check.py  # two devices: one injects a handshake, the other captures it
 python3 tests/portal_check.py   # the portal: DNS resolves all, the page serves, a login is captured
+python3 tests/dhcp_check.py     # dhcp binds udp/67 on the radio, the firewall admits+redirects, a lease is handed out
 ```
 
 Run the device checks one at a time (`capture_check` boots two). Needs a Flipper
@@ -175,8 +216,9 @@ OS build in the emulator (its `scripts/fetch_os.py`). Standard library only.
 
 ## Next
 
-- Land a real client on the portal: DHCP for the AP's clients, a firewall rule
-  admitting the client zone to the portal's own DNS and HTTP, and a redirect of
-  stray traffic — so a client that associates is pointed at the portal and then
-  out through the uplink.
-- Enterprise evil twin (802.1X/EAP) and the WPA3 transition-mode downgrade test.
+- An IP-speaking emulated client, in FlipperOneEmu, so the associate → DHCP →
+  HTTP → land flow can be driven over the air end to end (the air transport
+  already carries the frames; the built-in clients just send empty DATA).
+- Enterprise evil twin (802.1X/EAP): does the client validate the server
+  certificate, and capture the identity/hash if it does not.
+- The WPA3 transition-mode downgrade test.

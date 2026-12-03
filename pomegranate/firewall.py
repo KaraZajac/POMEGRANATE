@@ -19,6 +19,13 @@ dropped). This is defence in depth behind the API's management-only binding:
 the API is unreachable from a client or target network whatever else is
 misconfigured.
 
+The CLIENTS zone is also admitted to the device's own captive services — DHCP
+and DNS (udp 53/67, tcp 53) and the portal's web server (tcp 80) — and its stray
+DNS and HTTP are redirected to the device in prerouting, so a client that
+ignores the handed-out resolver and gateway still lands on the portal. HTTPS is
+left to forward out: there is no certificate to terminate it with. This is the
+``land a client`` plumbing for the captive / evil portal (portal.py, dhcp.py).
+
 IPv4 for now (one ``ip`` table); the generated ruleset replaces itself
 atomically, so re-applying on a role change never stacks duplicate rules. nft is
 driven as root; without it the core reports the firewall unavailable and carries
@@ -94,9 +101,11 @@ def ruleset(zones):
     if mgmt:
         inp.append(f"iifname {_set(mgmt)} accept")       # management: API + SSH
     if clients:
-        # a rogue-AP client uses the device as its gateway: DHCP and DNS
+        # a rogue-AP client uses the device as its gateway: DHCP, DNS and the
+        # captive portal's web server (so an associated client reaches the
+        # portal on the device — but still never management)
         inp.append(f"iifname {_set(clients)} udp dport {{ 53, 67 }} accept")
-        inp.append(f"iifname {_set(clients)} tcp dport 53 accept")
+        inp.append(f"iifname {_set(clients)} tcp dport {{ 53, 80 }} accept")
     inp.append('log prefix "pom-drop-input " drop')
 
     fwd = ["ct state established,related accept",
@@ -108,6 +117,17 @@ def ruleset(zones):
         fwd.append(f"iifname {_set(src)} oifname {_set(mgmt)} "
                    'log prefix "pom-drop-mgmt " drop')
     fwd.append('log prefix "pom-drop-forward " drop')
+
+    # the captive redirect: a client's DNS and HTTP are answered by the device
+    # even when it ignores the handed-out resolver and gateway — stray :53 and
+    # :80 are bent to the portal on the box, in prerouting, before the forward
+    # decision. HTTPS is left alone (no certificate to terminate it with); it
+    # forwards out through the uplink like the rest.
+    redir = []
+    if clients:
+        redir.append(f"iifname {_set(clients)} udp dport 53 redirect to :53")
+        redir.append(f"iifname {_set(clients)} tcp dport 53 redirect to :53")
+        redir.append(f"iifname {_set(clients)} tcp dport 80 redirect to :80")
 
     nat = []
     if clients and uplink:
@@ -121,6 +141,9 @@ def ruleset(zones):
 
     chains = [chain("input", "filter", "input", 0, "drop", inp),
               chain("forward", "filter", "forward", 0, "drop", fwd)]
+    if redir:
+        chains.append(chain("prerouting", "nat", "prerouting", "dstnat",
+                            "accept", redir))
     if nat:
         chains.append(chain("postrouting", "nat", "postrouting", "srcnat",
                             "accept", nat))

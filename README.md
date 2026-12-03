@@ -137,7 +137,11 @@ the RSN PMKID and writes them in hashcat's 22000 format for off-device cracking,
 into the log by content hash. Behind the rogue AP sits the **captive / evil portal** — a DNS
 responder that resolves every name to the device and a web server that answers the operating
 systems' captive-portal probes, serves a sign-in page, and captures what a client submits (the
-plaintext kept as on-device evidence; only a username and a hash reach the log). See
+plaintext kept as on-device evidence; only a username and a hash reach the log). A small
+stdlib **DHCP** server then *lands* a client on it — handing an associated client an address
+with the device as its router and DNS — while the firewall admits the client zone to the
+portal and redirects its stray DNS and HTTP there, so the whole man-in-the-middle flow is
+continuous: associate, lease, land, harvest, and out through the uplink. See
 [docs/RED.md](docs/RED.md).
 
 See [PLAN.md](PLAN.md) for the order of work.

@@ -123,6 +123,16 @@ def _print(cmd, resp):
         for cred in resp.get("captures", []):
             print(f"  {cred['ts']}  {cred['client']}  "
                   f"{cred.get('username') or '?'}  {cred['hash'][:12]}")
+    elif cmd == "dhcp":
+        st = resp.get("status", {})
+        print(f"dhcp: {'running' if st.get('running') else 'stopped'}"
+              + (f"  {st['ip']}" if st.get("ip") else "")
+              + (f"  pool {st['pool']}" if st.get("pool") else "")
+              + f"  lease {st.get('lease', 0)}s  leases {st.get('count', 0)}")
+        if st.get("dns"):
+            print(f"  dns: {', '.join(st['dns'])}")
+        for ls in resp.get("leases", []):
+            print(f"  {ls['ip']:<15} {ls['mac']}  expires in {ls['expires_in']}s")
     elif cmd == "modules":
         print(f"{'MODULE':<12} {'SIDE':<6} {'TX':<4} RUNNING")
         for m in resp["modules"]:
@@ -214,6 +224,8 @@ def _request(args):
         return "capture", {}
     if c == "portal":
         return "portal", {}
+    if c == "dhcp":
+        return "dhcp", {}
     if c == "module":
         kw = {"name": args.name}
         if args.action == "configure":
@@ -243,6 +255,14 @@ def _request(args):
                 kw["title"] = args.title
             if args.message is not None:
                 kw["message"] = args.message
+            if args.pool_start is not None:
+                kw["pool_start"] = args.pool_start
+            if args.pool_end is not None:
+                kw["pool_end"] = args.pool_end
+            if args.dns is not None:
+                kw["dns"] = args.dns
+            if args.lease is not None:
+                kw["lease"] = args.lease
         return f"module.{args.action}", kw
     return "status", {}
 
@@ -271,6 +291,7 @@ def _build_parser():
     sub.add_parser("recon", help="the live recon picture (APs and stations)")
     sub.add_parser("capture", help="captured handshakes and PMKIDs (hashcat 22000)")
     sub.add_parser("portal", help="the captive/evil portal and its captures")
+    sub.add_parser("dhcp", help="the DHCP server for the rogue AP's clients")
     md = sub.add_parser("module", help="start/stop/status/configure a module")
     md.add_argument("action",
                     choices=["start", "stop", "status", "configure"])
@@ -293,10 +314,20 @@ def _build_parser():
     md.add_argument("--interval", type=float,
                     help="configure (deauth): seconds between frames")
     md.add_argument("--address",
-                    help="configure (portal): the portal IP/CIDR on the AP iface")
+                    help="configure (portal/dhcp): the gateway IP/CIDR on the "
+                         "AP iface")
     md.add_argument("--title", help="configure (portal): the sign-in page title")
     md.add_argument("--message",
                     help="configure (portal): the sign-in page message")
+    md.add_argument("--pool-start", dest="pool_start",
+                    help="configure (dhcp): first address to hand out")
+    md.add_argument("--pool-end", dest="pool_end",
+                    help="configure (dhcp): last address to hand out")
+    md.add_argument("--dns",
+                    help="configure (dhcp): DNS server(s) to hand out, "
+                         "comma-separated (default: the gateway)")
+    md.add_argument("--lease", type=int,
+                    help="configure (dhcp): lease time in seconds")
     sub.add_parser("interfaces", aliases=["if"],
                    help="the interfaces and their roles")
     sr = sub.add_parser("set-role", help="assign a role to an interface")
