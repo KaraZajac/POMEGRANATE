@@ -85,6 +85,42 @@ loose.
   it — via mt76's register debugfs, as FlipCTL's monitor claim does — so capture
   (and recon's station table) see unicast.
 
+### Increment 4 — the captive / evil portal
+
+The portal is what stands in front of a client once the rogue AP has it: it
+answers DNS and HTTP so the client's own operating system opens the "sign in to
+the network" sheet, and it serves a page that captures what the client submits.
+It is the payload of the man-in-the-middle flow. It puts **nothing on the air**
+— it rides behind the rogue AP, which is the transmitting, gated module — so
+`transmits` is false; but it is an engagement action, logged, and its captures
+are kept as evidence.
+
+- **The module** (`pomegranate/portal.py`): `side: red`, needs an `audit` radio,
+  `transmits: false`. `configure` takes the portal `address` (its gateway IP on
+  the AP interface), the page `title` and `message`, and whether to run `dns`.
+  `start` puts the address on the audit interface and raises two servers on it: a
+  **DNS** responder that answers every A query with the portal's own IP
+  (resolve-all, the captive technique; AAAA gets NODATA, so the client falls to
+  IPv4), and an **HTTP** server that serves the sign-in page at `/`, redirects
+  every other path to the portal (so an OS captive-probe URL — Apple, Android's
+  `/generate_204`, Microsoft — triggers the "sign in" sheet), and captures a
+  `POST /submit`. `stop` takes the address and the servers down. The DNS
+  responder and the page are pure and unit-tested; DNS binding is best-effort — a
+  resolver already on `:53` does not sink the web portal.
+- **The capture** is split by trust: the full form (the plaintext password
+  included) goes only to `<state>/captures/portal.jsonl`, the evidence file; the
+  username and a SHA-256 of `user:pass` go to the engagement log and the
+  read-only `portal` API — never the plaintext. The operator reads the credential
+  from the device's own evidence file, not from a log that is quoted into a
+  report.
+- **Addressing** (`radio.py`): `address_add` / `address_del` put the portal's
+  gateway address on the interface (the one place that drives `ip`).
+
+What makes a real client *land* on the portal — DHCP for the AP's clients, a
+firewall rule admitting the client zone to the portal's DNS and HTTP, and a
+redirect of stray traffic to it — is the next increment; this one is the portal
+itself, verified by driving its DNS and HTTP directly on the device.
+
 ## Running it
 
 ```
@@ -105,6 +141,11 @@ bin/pomctl module start deauth                     # a bounded flood; --client M
 bin/pomctl module configure capture --channel 6
 bin/pomctl module start capture
 bin/pomctl capture                                 # the handshakes and PMKIDs, in 22000 format
+
+# captive / evil portal (behind the rogue AP: DNS resolves all to the device)
+bin/pomctl module configure portal --address 10.42.0.1/24 --title "Airport Wi-Fi"
+bin/pomctl module start portal                     # the sign-in page harvests credentials
+bin/pomctl portal                                  # the captures: username + hash (plaintext in the evidence file)
 ```
 
 ## Testing it
@@ -115,6 +156,7 @@ Fast host-side unit checks (no emulator, under a second):
 python3 tests/rogueap_unit.py   # what it declares, configure validation, the transmit gate
 python3 tests/deauth_unit.py    # the frames it builds, and the scope gate
 python3 tests/capture_unit.py   # the EAPOL parser, the 22000 lines, the collector
+python3 tests/portal_unit.py    # the DNS responder, the sign-in page, credential capture
 ```
 
 And end to end against the emulator — it boots a Flipper One with the shared air
@@ -125,6 +167,7 @@ join (and an out-of-scope SSID be refused on the device):
 python3 tests/rogueap_check.py  # the rogue AP: AP mode, a client joins, scope-gated, logged
 python3 tests/deauth_check.py   # the deauth: a flood reaches the air, clients drop, scope-gated
 python3 tests/capture_check.py  # two devices: one injects a handshake, the other captures it
+python3 tests/portal_check.py   # the portal: DNS resolves all, the page serves, a login is captured
 ```
 
 Run the device checks one at a time (`capture_check` boots two). Needs a Flipper
@@ -132,6 +175,8 @@ OS build in the emulator (its `scripts/fetch_os.py`). Standard library only.
 
 ## Next
 
-- Captive / evil portal: DNS and a web server behind the rogue AP, with the
-  internet path the uplink already provides.
+- Land a real client on the portal: DHCP for the AP's clients, a firewall rule
+  admitting the client zone to the portal's own DNS and HTTP, and a redirect of
+  stray traffic — so a client that associates is pointed at the portal and then
+  out through the uplink.
 - Enterprise evil twin (802.1X/EAP) and the WPA3 transition-mode downgrade test.

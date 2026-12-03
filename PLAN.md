@@ -81,7 +81,13 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       and the RSN PMKID, writes them in hashcat 22000 format, and stamps each into the log by
       SHA-256; a monitor that hears other stations' unicast (clearing the MT7921's
       DROP_OTHER_UC). Passive; pairs with deauth.)
-- ☐ Captive / evil portal (DNS + web) with an internet path behind it.
+- ☑ Captive / evil portal (DNS + web) with an internet path behind it. (Increment 4: the
+      `portal` module serves a DNS responder that resolves every name to the device and a
+      web server that answers the OS captive-portal probes, serves a sign-in page, and
+      captures a submitted login — the plaintext to an on-disk evidence file, the username
+      and a hash to the engagement log and the API. It rides behind the rogue AP (transmits
+      nothing); the internet path behind it is M2's uplink NAT. Landing a client on it —
+      DHCP, a firewall admit, a redirect — is the next increment.)
 - ☑ Deauthentication, scope-gated and logged. (Increment 2: the `deauth` module injects
       deauthentication frames off a monitor interface — a broadcast flood or a frame at one
       client — gated at the core on the BSSID, and the client when named; logged.)

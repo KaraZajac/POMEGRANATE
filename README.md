@@ -134,7 +134,11 @@ gate, the firewall's client zone, the uplink NAT, and recon's picture. **Deauthe
 there too — a scope-gated flood that clears a BSS or targets one client, to move clients onto
 the rogue AP — and **handshake / PMKID capture**, which listens for the WPA 4-way handshake and
 the RSN PMKID and writes them in hashcat's 22000 format for off-device cracking, each stamped
-into the log by content hash. See [docs/RED.md](docs/RED.md).
+into the log by content hash. Behind the rogue AP sits the **captive / evil portal** — a DNS
+responder that resolves every name to the device and a web server that answers the operating
+systems' captive-portal probes, serves a sign-in page, and captures what a client submits (the
+plaintext kept as on-device evidence; only a username and a hash reach the log). See
+[docs/RED.md](docs/RED.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

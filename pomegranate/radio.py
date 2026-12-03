@@ -31,6 +31,12 @@ def available():
     return _tool("iw") is not None and _tool("ip") is not None
 
 
+def ip_path():
+    """the ``ip`` binary, or None — enough on its own for address work (the
+    portal assigns an address but drives no ``iw``)"""
+    return _tool("ip")
+
+
 def _run(tool, *args, timeout=10, check=False):
     exe = _tool(tool)
     if not exe:
@@ -126,6 +132,21 @@ def set_channel(mon, channel):
 def link_up(iface):
     """bring @iface back up (after monitor teardown)"""
     _run("ip", "link", "set", iface, "up")
+
+
+def address_add(iface, cidr):
+    """add @cidr to @iface and bring it up; True on success (an address already
+    present counts as success). The portal's gateway address lives here."""
+    _run("ip", "link", "set", iface, "up")
+    r = _run("ip", "addr", "add", cidr, "dev", iface)
+    if r is None:
+        return False
+    return r.returncode == 0 or "File exists" in (r.stderr or "")
+
+
+def address_del(iface, cidr):
+    """remove @cidr from @iface, if present (tolerant of its absence)"""
+    _run("ip", "addr", "del", cidr, "dev", iface)
 
 
 # --- access-point mode (the rogue AP) ------------------------------------

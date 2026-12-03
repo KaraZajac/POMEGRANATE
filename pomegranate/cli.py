@@ -112,6 +112,17 @@ def _print(cmd, resp):
         for cap in resp.get("captures", []):
             print(f"  {cap['kind']:<9} {cap['ap']} <- {cap['sta']}  "
                   f"{cap.get('essid') or '?'}  {cap['hash'][:12]}")
+    elif cmd == "portal":
+        st = resp.get("status", {})
+        print(f"portal: {'running' if st.get('running') else 'stopped'}"
+              + (f"  {st['url']}" if st.get("url") else "")
+              + f"  dns {'on' if st.get('dns') else 'off'}"
+              + f"  captures {st.get('captures', 0)}")
+        if st.get("file"):
+            print(f"  file: {st['file']}")
+        for cred in resp.get("captures", []):
+            print(f"  {cred['ts']}  {cred['client']}  "
+                  f"{cred.get('username') or '?'}  {cred['hash'][:12]}")
     elif cmd == "modules":
         print(f"{'MODULE':<12} {'SIDE':<6} {'TX':<4} RUNNING")
         for m in resp["modules"]:
@@ -201,6 +212,8 @@ def _request(args):
         return "recon", {}
     if c == "capture":
         return "capture", {}
+    if c == "portal":
+        return "portal", {}
     if c == "module":
         kw = {"name": args.name}
         if args.action == "configure":
@@ -224,6 +237,12 @@ def _request(args):
                 kw["count"] = args.count
             if args.interval is not None:
                 kw["interval"] = args.interval
+            if args.address is not None:
+                kw["address"] = args.address
+            if args.title is not None:
+                kw["title"] = args.title
+            if args.message is not None:
+                kw["message"] = args.message
         return f"module.{args.action}", kw
     return "status", {}
 
@@ -251,6 +270,7 @@ def _build_parser():
     sub.add_parser("modules", help="the modules and what each is")
     sub.add_parser("recon", help="the live recon picture (APs and stations)")
     sub.add_parser("capture", help="captured handshakes and PMKIDs (hashcat 22000)")
+    sub.add_parser("portal", help="the captive/evil portal and its captures")
     md = sub.add_parser("module", help="start/stop/status/configure a module")
     md.add_argument("action",
                     choices=["start", "stop", "status", "configure"])
@@ -272,6 +292,11 @@ def _build_parser():
                     help="configure (deauth): frames to send (0 = until stopped)")
     md.add_argument("--interval", type=float,
                     help="configure (deauth): seconds between frames")
+    md.add_argument("--address",
+                    help="configure (portal): the portal IP/CIDR on the AP iface")
+    md.add_argument("--title", help="configure (portal): the sign-in page title")
+    md.add_argument("--message",
+                    help="configure (portal): the sign-in page message")
     sub.add_parser("interfaces", aliases=["if"],
                    help="the interfaces and their roles")
     sr = sub.add_parser("set-role", help="assign a role to an interface")

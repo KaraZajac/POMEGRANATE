@@ -26,6 +26,7 @@ from . import engagementlog
 from . import module as module_mod
 from . import capture as _capture        # noqa: F401 (registers the module)
 from . import deauth as _deauth          # noqa: F401 (registers the module)
+from . import portal as _portal          # noqa: F401 (registers the module)
 from . import recon as _recon            # noqa: F401 (registers the module)
 from . import rogueap as _rogueap        # noqa: F401 (registers the module)
 from . import roles as roles_mod
@@ -141,6 +142,12 @@ class Daemon:
         if cap is None:
             return {"ok": False, "error": "capture not available"}
         return {"ok": True, "status": cap.status(), "captures": cap.captures()}
+
+    def h_portal(self, req):
+        p = self._modules.get("portal")
+        if p is None:
+            return {"ok": False, "error": "portal not available"}
+        return {"ok": True, "status": p.status(), "captures": p.captures()}
 
     def h_interfaces(self, req):
         roles = roles_mod.Roles(self.state_dir)
@@ -273,6 +280,7 @@ class Daemon:
         "module.configure": h_module_configure,
         "recon": h_recon,
         "capture": h_capture,
+        "portal": h_portal,
         "interfaces": h_interfaces,
         "set-role": h_set_role,
         "engagement": h_engagement,
@@ -289,7 +297,8 @@ class Daemon:
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "interfaces",
                           "modules", "module.status", "recon", "capture",
-                          "engagement", "engagement.log", "scope.check"})
+                          "portal", "engagement", "engagement.log",
+                          "scope.check"})
 
     def handle(self, req, authenticated=False):
         """dispatch one request. @authenticated is true for a Unix-socket peer
