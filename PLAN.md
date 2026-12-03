@@ -106,7 +106,15 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       and PEAP's MSCHAPv2 is inside the TLS tunnel so a monitor cannot see it — so the server
       bring-up (our own, or hostapd-wpe) + an EAP-speaking emulated client are the next increment;
       the engine is verified by the RFC vector on host and on the device.)
-- ☐ WPA3 transition-mode downgrade test.
+- ☑ WPA3 transition-mode downgrade test. (Increment 7: the detailed RSN/AKM analyzer
+      (`dot11.rsn_info`) reads the AKM suites and the management-frame-protection bits and labels
+      the suite, flagging a BSS that advertises both a PSK AKM and an SAE AKM as `transition` /
+      `downgradable`; checked against the exact RSN elements the emulator's WPA2 and WPA3 APs emit.
+      Recon's AP records now carry `suite`/`akms`/`mfp`/`transition`, and the `downgrade` op
+      (`pomctl downgrade`) reports the downgrade-susceptible networks. The active step — a WPA2 twin
+      of a transition SSID + capture — reuses the rogue-AP and capture modules; driving a real WPA3
+      client down needs an SAE-speaking emulated client (FlipperOneEmu work), so the finding is what
+      this delivers, verified on host and on the device.)
 
 ## M5: Blue modules ☐
 - ☐ Detect rogue / evil-twin access points (duplicate SSID/BSSID, signal and fingerprint

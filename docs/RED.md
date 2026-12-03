@@ -189,6 +189,36 @@ answer.
   or hostapd-wpe) and an EAP-speaking emulated client are the next increment. The
   engine is verified end to end (the RFC vector) on the host and on the device.
 
+### Increment 7 — the WPA3 transition-mode downgrade test
+
+WPA3-Personal replaces WPA2's crackable 4-way handshake with SAE, which resists
+offline dictionary attack. But an AP in **transition mode** (WPA2/WPA3 mixed)
+advertises *both* a PSK AKM and an SAE AKM in one BSS so legacy clients can still
+join — and that is a downgrade path: an attacker stands a WPA2-only twin of the
+same SSID, a WPA3-capable client associates over WPA2, and its 4-way handshake
+is captured and cracked as usual. So the test is: **which networks are in
+transition mode (downgrade-susceptible), and which are hardened (SAE-only, with
+management-frame protection required)?**
+
+- **The analyzer** (`pomegranate/dot11.py`, pure): `rsn_info` reads an RSN
+  element in full — the AKM suites (PSK / SAE / 802.1X / OWE and their FT and
+  SHA variants), and the RSN capabilities' management-frame-protection bits
+  (capable / required). It labels the suite (`wpa2`, `wpa3-sae`,
+  `wpa3-transition`, `owe`, `wpa2-enterprise`, …) and sets `transition` /
+  `downgradable` when a BSS carries both a PSK and an SAE AKM. It is checked
+  against the exact RSN elements the emulator's WPA2 and WPA3 APs emit, plus a
+  crafted transition element.
+- **Recon carries it**: each access-point record now carries `suite`, `akms`,
+  `mfp` and `transition`, so the picture the UIs and the other modules read shows
+  the precise security, not just `wpa2`/`wpa3`.
+- **The finding** (`downgrade` op): it reads recon's picture and reports the
+  access points in transition mode — the downgrade-susceptible targets — as
+  `pomctl downgrade`. The active step is to point the rogue AP at a transition
+  SSID with `security=wpa2` and run `capture`, which the existing modules already
+  do; driving a real WPA3 client down needs an SAE-speaking emulated client
+  (FlipperOneEmu work), so the finding is what this increment delivers and
+  verifies, on the host and on the device.
+
 ## Running it
 
 ```
@@ -226,6 +256,10 @@ bin/pomctl scope-add allow ssid Corp-WPA2E
 bin/pomctl module configure eviltwin --ssid Corp-WPA2E --channel 1 --eap peap-mschapv2
 bin/pomctl module start eviltwin                   # scope-gated (the EAP server bring-up is pending)
 bin/pomctl eviltwin                                # captured identities + hashes (crackable lines in the evidence file)
+
+# WPA3 transition-mode downgrade: which surveyed networks are downgrade-susceptible
+bin/pomctl module start recon                      # the survey feeds the finding
+bin/pomctl downgrade                               # the APs in WPA2/WPA3 transition mode (+ each AP's suite, AKMs, MFP)
 ```
 
 ## Testing it
@@ -240,6 +274,7 @@ python3 tests/portal_unit.py    # the DNS responder, the sign-in page, credentia
 python3 tests/dhcp_unit.py      # the packet codec, the lease pool, a DISCOVER->ACK round-trip
 python3 tests/firewall_unit.py  # the zone ruleset: the captive admit + redirect, isolation
 python3 tests/eap_unit.py       # the MSCHAPv2 engine (RFC 2759), the crack lines, the collector
+python3 tests/downgrade_unit.py # the RSN/AKM analyzer: WPA2/WPA3/transition/OWE/enterprise + recon
 ```
 
 And end to end against the emulator — it boots a Flipper One with the shared air
@@ -253,6 +288,7 @@ python3 tests/capture_check.py  # two devices: one injects a handshake, the othe
 python3 tests/portal_check.py   # the portal: DNS resolves all, the page serves, a login is captured
 python3 tests/dhcp_check.py     # dhcp binds udp/67 on the radio, the firewall admits+redirects, a lease is handed out
 python3 tests/eviltwin_check.py # eviltwin: listed + scope-gated on the device, the EAP engine runs (RFC vector)
+python3 tests/downgrade_check.py # downgrade: recon classifies the real WPA2/WPA3 APs, a transition beacon is flagged
 ```
 
 Run the device checks one at a time (`capture_check` boots two). Needs a Flipper
@@ -260,11 +296,18 @@ OS build in the emulator (its `scripts/fetch_os.py`). Standard library only.
 
 ## Next
 
+The red modules are all here now — the only remaining red work is the two live
+paths the current emulator cannot drive:
+
 - The enterprise evil twin's **802.1X/EAP server bring-up** — our own
   authenticator (or hostapd-wpe where present) that stands the EAP server so the
   credential engine captures a live exchange, not just an injected one.
-- An IP-speaking / EAP-speaking emulated client, in FlipperOneEmu, so both the
-  captive-portal land flow and the enterprise exchange can be driven over the air
-  end to end (the air transport already carries the frames; the built-in clients
-  just associate and send empty DATA).
-- The WPA3 transition-mode downgrade test.
+- A fuller **emulated client in FlipperOneEmu** — one that speaks IP (DHCP, HTTP),
+  EAP, and WPA2/WPA3-SAE — so the captive-portal land flow, the enterprise
+  exchange and the WPA2 downgrade can each be driven over the air end to end (the
+  air transport already carries the frames; the built-in clients only associate
+  and send empty DATA).
+
+Then **M5, the blue side**: detecting all of this in the air — rogue and
+evil-twin APs, deauth floods, Karma/MANA responders, and (the natural pair with
+this increment) WPA3 transition mode and downgrade attempts.

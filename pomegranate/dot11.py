@@ -176,6 +176,84 @@ def security(ie_list, privacy):
     return "wep" if privacy else "open"
 
 
+# AKM suite type numbers (the 00-0F-AC:x after the cipher OUIs), grouped
+_AKM_PSK = {2, 4, 6}                 # PSK, FT-PSK, PSK-SHA256
+_AKM_SAE = {8, 9, 24, 25}            # SAE, FT-SAE, SAE-EXT-KEY, FT-SAE-EXT-KEY
+_AKM_ENT = {1, 3, 5, 11, 12, 13}     # 802.1X and its FT / SHA / SuiteB variants
+_AKM_OWE = {18}
+_AKM_NAMES = {1: "802.1X", 2: "PSK", 3: "FT-802.1X", 4: "FT-PSK",
+              5: "802.1X-SHA256", 6: "PSK-SHA256", 8: "SAE", 9: "FT-SAE",
+              11: "802.1X-SuiteB", 12: "802.1X-SuiteB-192", 13: "FT-802.1X-384",
+              18: "OWE", 24: "SAE-EXT-KEY", 25: "FT-SAE-EXT-KEY"}
+
+RSN_MFP_REQUIRED = 0x0040            # RSN capabilities: MFPR (bit 6)
+RSN_MFP_CAPABLE = 0x0080             # MFPC (bit 7)
+
+
+def _rsn_fields(v):
+    """an RSN element body as (akms set, capabilities int or None), skipping the
+    pairwise suite list to reach the AKM list and then the capabilities."""
+    try:
+        off = 2 + 4                      # version + group cipher suite
+        pc = struct.unpack_from("<H", v, off)[0]
+        off += 2 + 4 * pc                # pairwise suite count + suites
+        ac = struct.unpack_from("<H", v, off)[0]
+        off += 2
+        akms = set()
+        for _ in range(ac):
+            if v[off:off + 3] == _RSN_OUI:
+                akms.add(v[off + 3])
+            off += 4
+        caps = struct.unpack_from("<H", v, off)[0] if off + 2 <= len(v) else None
+        return akms, caps
+    except (struct.error, IndexError):
+        return set(), None
+
+
+def rsn_info(ie_list):
+    """the detailed security an AP advertises, for the WPA3 transition-mode
+    downgrade test: the AKM suites, whether management-frame protection is
+    capable/required, a precise suite label, and the `transition` / `downgradable`
+    findings. A BSS that advertises **both** a PSK AKM and an SAE AKM is in WPA3
+    transition mode — a WPA2-only twin can lure a WPA3-capable client down to the
+    crackable 4-way handshake — so `downgradable` is true. Absent an RSN element
+    it reports the WPA/none fallback with no AKM detail. Pure."""
+    rsn = None
+    wpa = False
+    for eid, v in ie_list:
+        if eid == 48:
+            rsn = v
+        elif eid == 221 and v[:4] == b"\x00\x50\xf2\x01":
+            wpa = True
+    if rsn is None:
+        return {"present": False, "akms": [], "akm_names": [],
+                "mfp_capable": False, "mfp_required": False,
+                "suite": "wpa" if wpa else None,
+                "transition": False, "downgradable": False}
+    akms, caps = _rsn_fields(rsn)
+    psk, sae = bool(akms & _AKM_PSK), bool(akms & _AKM_SAE)
+    ent, owe = bool(akms & _AKM_ENT), bool(akms & _AKM_OWE)
+    mfpc = bool(caps is not None and caps & RSN_MFP_CAPABLE)
+    mfpr = bool(caps is not None and caps & RSN_MFP_REQUIRED)
+    transition = psk and sae             # WPA2-PSK + WPA3-SAE in one BSS
+    if psk and sae:
+        suite = "wpa3-transition"
+    elif sae:
+        suite = "wpa3-sae"
+    elif owe:
+        suite = "owe"
+    elif ent:
+        suite = "wpa3-enterprise" if mfpr else "wpa2-enterprise"
+    elif psk:
+        suite = "wpa2"
+    else:
+        suite = "rsn"
+    return {"present": True, "akms": sorted(akms),
+            "akm_names": [_AKM_NAMES.get(a, f"akm-{a}") for a in sorted(akms)],
+            "mfp_capable": mfpc, "mfp_required": mfpr, "suite": suite,
+            "transition": transition, "downgradable": transition}
+
+
 # the WPS (0x1011) device name and primary device type (0x1054), and the
 # Wi-Fi Direct equivalents, that a client leaks in a probe or association
 def _wps_attrs(v):
@@ -221,7 +299,7 @@ class Frame:
         "type", "subtype", "name", "category",
         "to_ds", "from_ds", "more_frag", "retry", "protected",
         "addr1", "addr2", "addr3", "bssid", "transmitter", "receiver",
-        "ssid", "security", "dev_name", "dev_type", "raw")
+        "ssid", "security", "rsn", "dev_name", "dev_type", "raw")
 
     def __init__(self):
         for s in self.__slots__:
@@ -313,6 +391,7 @@ def _parse_mgmt(f, body):
         ie = list(ies(body[36:]))
         f.ssid = _ssid(ie)
         f.security = security(ie, bool(cap & 0x0010))
+        f.rsn = rsn_info(ie)
         f.channel = _channel(ie, f.channel)
         f.dev_name, f.dev_type = device_of(body[36:])
     elif f.subtype == 4:                     # probe-req: elements at 24

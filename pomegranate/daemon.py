@@ -163,6 +163,18 @@ class Daemon:
             return {"ok": False, "error": "eviltwin not available"}
         return {"ok": True, "status": e.status(), "captures": e.captures()}
 
+    def h_downgrade(self, req):
+        """the WPA3 transition-mode downgrade finding, derived from recon's
+        picture: the access points that advertise both WPA2-PSK and WPA3-SAE in
+        one BSS (transition mode) are downgrade-susceptible."""
+        r = self._modules.get("recon")
+        if r is None:
+            return {"ok": False, "error": "recon not available"}
+        aps = r.picture()["access_points"]
+        downgradable = [a for a in aps if a.get("transition")]
+        return {"ok": True, "access_points": aps,
+                "downgradable": downgradable, "count": len(downgradable)}
+
     def h_interfaces(self, req):
         roles = roles_mod.Roles(self.state_dir)
         out = []
@@ -297,6 +309,7 @@ class Daemon:
         "portal": h_portal,
         "dhcp": h_dhcp,
         "eviltwin": h_eviltwin,
+        "downgrade": h_downgrade,
         "interfaces": h_interfaces,
         "set-role": h_set_role,
         "engagement": h_engagement,
@@ -313,8 +326,8 @@ class Daemon:
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "interfaces",
                           "modules", "module.status", "recon", "capture",
-                          "portal", "dhcp", "eviltwin", "engagement",
-                          "engagement.log", "scope.check"})
+                          "portal", "dhcp", "eviltwin", "downgrade",
+                          "engagement", "engagement.log", "scope.check"})
 
     def handle(self, req, authenticated=False):
         """dispatch one request. @authenticated is true for a Unix-socket peer

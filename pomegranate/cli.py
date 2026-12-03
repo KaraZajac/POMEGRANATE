@@ -148,6 +148,17 @@ def _print(cmd, resp):
                 else ""
             print(f"  {cred['ts']}  {cred.get('username') or '?'}  "
                   f"{cred['hash'][:12]}  {flag}")
+    elif cmd == "downgrade":
+        aps = resp.get("access_points", [])
+        print(f"downgrade: {resp.get('count', 0)} of {len(aps)} networks are "
+              f"WPA3 transition-mode (downgrade-susceptible)")
+        for a in aps:
+            mark = ("  <-- DOWNGRADABLE (WPA2+WPA3 transition)"
+                    if a.get("transition") else "")
+            print(f"  {a['bssid']}  {(a.get('ssid') or '<hidden>'):<20} "
+                  f"{(a.get('suite') or a.get('security') or '?'):<16} "
+                  f"mfp={a.get('mfp') or '?':<8} "
+                  f"akm={','.join(a.get('akms') or []) or '?'}{mark}")
     elif cmd == "modules":
         print(f"{'MODULE':<12} {'SIDE':<6} {'TX':<4} RUNNING")
         for m in resp["modules"]:
@@ -243,6 +254,8 @@ def _request(args):
         return "dhcp", {}
     if c == "eviltwin":
         return "eviltwin", {}
+    if c == "downgrade":
+        return "downgrade", {}
     if c == "module":
         kw = {"name": args.name}
         if args.action == "configure":
@@ -313,6 +326,8 @@ def _build_parser():
     sub.add_parser("dhcp", help="the DHCP server for the rogue AP's clients")
     sub.add_parser("eviltwin",
                    help="the enterprise (802.1X/EAP) evil twin and its captures")
+    sub.add_parser("downgrade",
+                   help="WPA3 transition-mode (downgrade-susceptible) networks")
     md = sub.add_parser("module", help="start/stop/status/configure a module")
     md.add_argument("action",
                     choices=["start", "stop", "status", "configure"])

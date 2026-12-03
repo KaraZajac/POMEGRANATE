@@ -145,7 +145,10 @@ continuous: associate, lease, land, harvest, and out through the uplink. For **e
 networks there is the **evil twin's credential engine** — it parses an 802.1X/EAP MSCHAPv2
 exchange and emits the crackable NetNTLMv1 hash, a captured response being the finding that the
 client did not validate the server certificate (standing the live EAP server is the next step).
-See [docs/RED.md](docs/RED.md).
+And a **WPA3 transition-mode downgrade** test reads each network's RSN element in full — its AKM
+suites and whether management-frame protection is required — and flags the networks in WPA2/WPA3
+transition mode, the ones a WPA2-only twin can lure a WPA3 client down from. See
+[docs/RED.md](docs/RED.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

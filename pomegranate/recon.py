@@ -54,7 +54,8 @@ class Picture:
         if ap is None:
             ap = self.aps[f.bssid] = {
                 "bssid": f.bssid, "ssid": None, "channel": None, "band": None,
-                "security": None, "signal": None, "beacons": 0,
+                "security": None, "suite": None, "akms": [], "mfp": None,
+                "transition": False, "signal": None, "beacons": 0,
                 "first_seen": now, "last_seen": now}
         if f.ssid:
             ap["ssid"] = f.ssid
@@ -64,6 +65,12 @@ class Picture:
             ap["band"] = f.band
         if f.security:
             ap["security"] = f.security
+        if f.rsn and f.rsn.get("present"):      # the detailed RSN / AKM picture
+            ap["suite"] = f.rsn["suite"]
+            ap["akms"] = f.rsn["akm_names"]
+            ap["mfp"] = ("required" if f.rsn["mfp_required"] else
+                         "capable" if f.rsn["mfp_capable"] else "none")
+            ap["transition"] = f.rsn["transition"]
         if f.signal is not None:
             ap["signal"] = f.signal
         if f.name == "beacon":
