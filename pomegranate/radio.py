@@ -220,3 +220,12 @@ def ap_stations(iface):
         return []
     return [line.split()[1] for line in r.stdout.splitlines()
             if line.strip().startswith("Station ")]
+
+
+def enterprise_ap_available():
+    """is a usable 802.1X/EAP authenticator present? hostapd (with an EAP
+    server) is the native path; it is not in the current Flipper image, and
+    wpa_supplicant's AP mode cannot be an authenticator. The enterprise evil
+    twin's credential engine (eap.py) is ready; standing the server waits on
+    this."""
+    return _tool("hostapd") is not None

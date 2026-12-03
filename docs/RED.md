@@ -153,6 +153,42 @@ no IP (no DHCP) — an IP-speaking client is FlipperOneEmu work (extend
 verified on the device against the real server over loopback, and the firewall
 is verified by the real `nft`.
 
+### Increment 6 — the enterprise evil twin (the credential engine)
+
+Enterprise Wi-Fi (WPA-Enterprise, 802.1X) authenticates a client against a server
+over EAP — commonly PEAP-MSCHAPv2, a TLS tunnel the server opens with a
+certificate, MSCHAPv2 inside it — not a pre-shared key. An enterprise *evil twin*
+stands the target SSID with its own EAP server: a client that does not validate
+the server certificate completes MSCHAPv2 against the twin and leaks a crackable
+challenge/response and its identity; a client that validates the certificate
+refuses and leaks nothing. So **a captured response is itself the finding that
+the client's certificate validation is off** — the question this module exists to
+answer.
+
+- **The engine** (`pomegranate/eap.py`, pure): it parses the EAP frames (the
+  identity, and the MSCHAPv2 challenge/response), computes the MSCHAPv2 challenge
+  hash (RFC 2759 §8, checked against that RFC's own test vector), and turns an
+  MSCHAPv2 response into the crackable **NetNTLMv1** artifacts — a John
+  `$NETNTLM$` line and a hashcat `-m 5500` line, as asleap / hostapd-wpe do. The
+  `EapCollector`, seeded with the server's AuthenticatorChallenge, reads the
+  exchange and records a capture (de-duplicated by content hash), marking it
+  `validated_cert: false`.
+- **The module** (`pomegranate/eviltwin.py`): `side: red`, needs an `audit`
+  radio, `transmits: true`. It beacons the impersonated SSID, so `start` is
+  scope-gated at the core like the rogue AP — the SSID must be authorized before
+  any radio work. A capture is **split by trust**: the crackable line to
+  `<state>/captures/eviltwin.jtr` (the evidence file), and only the identity, a
+  hash and the finding to the engagement log and the `eviltwin` API.
+- **The authenticator is the gap.** Standing the live 802.1X/EAP server needs an
+  authenticator the image does not carry — hostapd with an EAP server;
+  `wpa_supplicant`'s AP mode cannot be one — and the MSCHAPv2 exchange lives
+  *inside* the TLS tunnel, so only the terminating server (not a passive monitor)
+  ever sees it. `radio.enterprise_ap_available()` reports its absence, and `start`
+  says so honestly rather than stand a half-working AP. So this increment is the
+  credential engine and the module around it; the EAP server bring-up (our own,
+  or hostapd-wpe) and an EAP-speaking emulated client are the next increment. The
+  engine is verified end to end (the RFC vector) on the host and on the device.
+
 ## Running it
 
 ```
@@ -184,6 +220,12 @@ bin/pomctl portal                                  # the captures: username + ha
 bin/pomctl module configure dhcp --address 10.42.0.1/24 --pool-start 10.42.0.100 --pool-end 10.42.0.200
 bin/pomctl module start dhcp
 bin/pomctl dhcp                                    # the pool, and the leases handed out
+
+# enterprise evil twin (802.1X/EAP) — tests whether a client validates the cert
+bin/pomctl scope-add allow ssid Corp-WPA2E
+bin/pomctl module configure eviltwin --ssid Corp-WPA2E --channel 1 --eap peap-mschapv2
+bin/pomctl module start eviltwin                   # scope-gated (the EAP server bring-up is pending)
+bin/pomctl eviltwin                                # captured identities + hashes (crackable lines in the evidence file)
 ```
 
 ## Testing it
@@ -197,6 +239,7 @@ python3 tests/capture_unit.py   # the EAPOL parser, the 22000 lines, the collect
 python3 tests/portal_unit.py    # the DNS responder, the sign-in page, credential capture
 python3 tests/dhcp_unit.py      # the packet codec, the lease pool, a DISCOVER->ACK round-trip
 python3 tests/firewall_unit.py  # the zone ruleset: the captive admit + redirect, isolation
+python3 tests/eap_unit.py       # the MSCHAPv2 engine (RFC 2759), the crack lines, the collector
 ```
 
 And end to end against the emulator — it boots a Flipper One with the shared air
@@ -209,6 +252,7 @@ python3 tests/deauth_check.py   # the deauth: a flood reaches the air, clients d
 python3 tests/capture_check.py  # two devices: one injects a handshake, the other captures it
 python3 tests/portal_check.py   # the portal: DNS resolves all, the page serves, a login is captured
 python3 tests/dhcp_check.py     # dhcp binds udp/67 on the radio, the firewall admits+redirects, a lease is handed out
+python3 tests/eviltwin_check.py # eviltwin: listed + scope-gated on the device, the EAP engine runs (RFC vector)
 ```
 
 Run the device checks one at a time (`capture_check` boots two). Needs a Flipper
@@ -216,9 +260,11 @@ OS build in the emulator (its `scripts/fetch_os.py`). Standard library only.
 
 ## Next
 
-- An IP-speaking emulated client, in FlipperOneEmu, so the associate → DHCP →
-  HTTP → land flow can be driven over the air end to end (the air transport
-  already carries the frames; the built-in clients just send empty DATA).
-- Enterprise evil twin (802.1X/EAP): does the client validate the server
-  certificate, and capture the identity/hash if it does not.
+- The enterprise evil twin's **802.1X/EAP server bring-up** — our own
+  authenticator (or hostapd-wpe where present) that stands the EAP server so the
+  credential engine captures a live exchange, not just an injected one.
+- An IP-speaking / EAP-speaking emulated client, in FlipperOneEmu, so both the
+  captive-portal land flow and the enterprise exchange can be driven over the air
+  end to end (the air transport already carries the frames; the built-in clients
+  just associate and send empty DATA).
 - The WPA3 transition-mode downgrade test.

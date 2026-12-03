@@ -133,6 +133,21 @@ def _print(cmd, resp):
             print(f"  dns: {', '.join(st['dns'])}")
         for ls in resp.get("leases", []):
             print(f"  {ls['ip']:<15} {ls['mac']}  expires in {ls['expires_in']}s")
+    elif cmd == "eviltwin":
+        st = resp.get("status", {})
+        print(f"eviltwin: {'running' if st.get('running') else 'stopped'}"
+              + (f"  {st['ssid']}" if st.get("ssid") else "")
+              + (f"  ch{st['channel']}" if st.get("channel") else "")
+              + f"  {st.get('eap', '?')}  captures {st.get('captures', 0)}")
+        if st.get("file"):
+            print(f"  file: {st['file']}")
+        if st.get("error"):
+            print(f"  note: {st['error']}")
+        for cred in resp.get("captures", []):
+            flag = "cert NOT validated" if cred.get("validated_cert") is False \
+                else ""
+            print(f"  {cred['ts']}  {cred.get('username') or '?'}  "
+                  f"{cred['hash'][:12]}  {flag}")
     elif cmd == "modules":
         print(f"{'MODULE':<12} {'SIDE':<6} {'TX':<4} RUNNING")
         for m in resp["modules"]:
@@ -226,6 +241,8 @@ def _request(args):
         return "portal", {}
     if c == "dhcp":
         return "dhcp", {}
+    if c == "eviltwin":
+        return "eviltwin", {}
     if c == "module":
         kw = {"name": args.name}
         if args.action == "configure":
@@ -263,6 +280,8 @@ def _request(args):
                 kw["dns"] = args.dns
             if args.lease is not None:
                 kw["lease"] = args.lease
+            if args.eap is not None:
+                kw["eap"] = args.eap
         return f"module.{args.action}", kw
     return "status", {}
 
@@ -292,6 +311,8 @@ def _build_parser():
     sub.add_parser("capture", help="captured handshakes and PMKIDs (hashcat 22000)")
     sub.add_parser("portal", help="the captive/evil portal and its captures")
     sub.add_parser("dhcp", help="the DHCP server for the rogue AP's clients")
+    sub.add_parser("eviltwin",
+                   help="the enterprise (802.1X/EAP) evil twin and its captures")
     md = sub.add_parser("module", help="start/stop/status/configure a module")
     md.add_argument("action",
                     choices=["start", "stop", "status", "configure"])
@@ -328,6 +349,8 @@ def _build_parser():
                          "comma-separated (default: the gateway)")
     md.add_argument("--lease", type=int,
                     help="configure (dhcp): lease time in seconds")
+    md.add_argument("--eap", choices=["peap-mschapv2", "ttls-mschapv2"],
+                    help="configure (eviltwin): the EAP method to offer")
     sub.add_parser("interfaces", aliases=["if"],
                    help="the interfaces and their roles")
     sr = sub.add_parser("set-role", help="assign a role to an interface")

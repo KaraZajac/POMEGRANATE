@@ -27,6 +27,7 @@ from . import module as module_mod
 from . import capture as _capture        # noqa: F401 (registers the module)
 from . import deauth as _deauth          # noqa: F401 (registers the module)
 from . import dhcp as _dhcp              # noqa: F401 (registers the module)
+from . import eviltwin as _eviltwin      # noqa: F401 (registers the module)
 from . import portal as _portal          # noqa: F401 (registers the module)
 from . import recon as _recon            # noqa: F401 (registers the module)
 from . import rogueap as _rogueap        # noqa: F401 (registers the module)
@@ -155,6 +156,12 @@ class Daemon:
         if d is None:
             return {"ok": False, "error": "dhcp not available"}
         return {"ok": True, "status": d.status(), "leases": d.leases()}
+
+    def h_eviltwin(self, req):
+        e = self._modules.get("eviltwin")
+        if e is None:
+            return {"ok": False, "error": "eviltwin not available"}
+        return {"ok": True, "status": e.status(), "captures": e.captures()}
 
     def h_interfaces(self, req):
         roles = roles_mod.Roles(self.state_dir)
@@ -289,6 +296,7 @@ class Daemon:
         "capture": h_capture,
         "portal": h_portal,
         "dhcp": h_dhcp,
+        "eviltwin": h_eviltwin,
         "interfaces": h_interfaces,
         "set-role": h_set_role,
         "engagement": h_engagement,
@@ -305,8 +313,8 @@ class Daemon:
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "interfaces",
                           "modules", "module.status", "recon", "capture",
-                          "portal", "dhcp", "engagement", "engagement.log",
-                          "scope.check"})
+                          "portal", "dhcp", "eviltwin", "engagement",
+                          "engagement.log", "scope.check"})
 
     def handle(self, req, authenticated=False):
         """dispatch one request. @authenticated is true for a Unix-socket peer

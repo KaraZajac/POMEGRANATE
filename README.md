@@ -141,8 +141,11 @@ plaintext kept as on-device evidence; only a username and a hash reach the log).
 stdlib **DHCP** server then *lands* a client on it — handing an associated client an address
 with the device as its router and DNS — while the firewall admits the client zone to the
 portal and redirects its stray DNS and HTTP there, so the whole man-in-the-middle flow is
-continuous: associate, lease, land, harvest, and out through the uplink. See
-[docs/RED.md](docs/RED.md).
+continuous: associate, lease, land, harvest, and out through the uplink. For **enterprise**
+networks there is the **evil twin's credential engine** — it parses an 802.1X/EAP MSCHAPv2
+exchange and emits the crackable NetNTLMv1 hash, a captured response being the finding that the
+client did not validate the server certificate (standing the live EAP server is the next step).
+See [docs/RED.md](docs/RED.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

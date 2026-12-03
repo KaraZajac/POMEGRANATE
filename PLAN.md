@@ -95,8 +95,17 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
 - ☑ Deauthentication, scope-gated and logged. (Increment 2: the `deauth` module injects
       deauthentication frames off a monitor interface — a broadcast flood or a frame at one
       client — gated at the core on the BSSID, and the client when named; logged.)
-- ☐ Enterprise evil twin (802.1X/EAP): does the client check the server cert; capture the
-      identity/hash if it does not.
+- ◐ Enterprise evil twin (802.1X/EAP): does the client check the server cert; capture the
+      identity/hash if it does not. (Increment 6: the credential engine — `eap.py` parses the EAP
+      identity and the MSCHAPv2 challenge/response and emits the crackable NetNTLMv1 lines (John
+      `$NETNTLM$` + hashcat 5500), the MSCHAPv2 challenge hash checked against RFC 2759's vector; a
+      captured response *is* the cert-not-validated finding. The `eviltwin` module (side=red, needs
+      audit, transmits) scope-gates the SSID and splits a capture by trust (the crackable line to an
+      evidence file; the identity + hash + finding to the log/API). Standing the live 802.1X/EAP
+      server needs an authenticator the image lacks — hostapd; wpa_supplicant AP mode cannot be one,
+      and PEAP's MSCHAPv2 is inside the TLS tunnel so a monitor cannot see it — so the server
+      bring-up (our own, or hostapd-wpe) + an EAP-speaking emulated client are the next increment;
+      the engine is verified by the RFC vector on host and on the device.)
 - ☐ WPA3 transition-mode downgrade test.
 
 ## M5: Blue modules ☐
