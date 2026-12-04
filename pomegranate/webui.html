@@ -126,7 +126,11 @@
   }
   .card {
     background:var(--panel); border:1px solid var(--border); border-radius:11px;
-    padding:14px 16px;
+    padding:14px 16px; position:relative; overflow:hidden;
+  }
+  .card::before {
+    content:""; position:absolute; inset:0 0 auto 0; height:2px;
+    background:linear-gradient(90deg,var(--accent-dim),transparent); opacity:.5;
   }
   .card .k { font-size:11px; color:var(--faint); text-transform:uppercase;
     letter-spacing:.08em; margin-bottom:7px; }
@@ -135,12 +139,16 @@
   .card .sub2 { font-size:12px; color:var(--dim); margin-top:5px;
     font-family:var(--mono); word-break:break-word; }
   .block { margin-bottom:28px; }
-  .block > h2 {
+  .block h2 {
     font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase;
     color:var(--dim); margin:0 0 11px; padding-bottom:7px;
     border-bottom:1px solid var(--border); display:flex; gap:9px; align-items:center;
   }
-  .block > h2 .count { color:var(--faint); font-weight:600; letter-spacing:0; }
+  .block h2::before {
+    content:""; width:3px; height:13px; border-radius:2px; flex:none;
+    background:var(--accent); opacity:.6;
+  }
+  .block h2 .count { color:var(--faint); font-weight:600; letter-spacing:0; }
   .two-col { display:grid; grid-template-columns:1fr 1fr; gap:26px; }
   @media (max-width:780px){ .two-col { grid-template-columns:1fr; } }
   .muted { color:var(--faint); font-size:13px; padding:4px 2px; font-style:italic; }
