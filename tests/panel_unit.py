@@ -175,6 +175,42 @@ def main():
                           "recon": {"ok": True, "stations": []}})
       == [("text", "No stations seen", True)])
 
+    # --- modules_rows / toggle_module (the start/stop screen) -------------
+    modreply = {"status": {"ok": True},
+                "modules": {"ok": True, "modules": [
+                    {"name": "recon", "running": True},
+                    {"name": "rogue-ap", "running": False}]}}
+    mr = panel.modules_rows(modreply, 1, note="rogue-ap: refused")
+    c("modules_rows marks the cursor, shows running state and the note",
+      ("pair", "  recon", "running", True) in mr and
+      ("pair", "> rogue-ap", "stopped", False) in mr and
+      ("text", "rogue-ap: refused", False) in mr, f"mr={mr}")
+
+    class _FC:
+        def __init__(self, reply):
+            self.reply = reply
+            self.calls = []
+
+        def call(self, op, **a):
+            self.calls.append((op, a))
+            return self.reply
+
+    fc = _FC({"ok": True})
+    msg = panel.toggle_module(fc, modreply, 1)          # rogue-ap stopped -> start
+    c("toggle_module starts a stopped module (module.start name=)",
+      fc.calls == [("module.start", {"name": "rogue-ap"})] and
+      msg == "started rogue-ap", f"calls={fc.calls} msg={msg}")
+
+    fc2 = _FC({"ok": True})
+    msg2 = panel.toggle_module(fc2, modreply, 0)        # recon running -> stop
+    c("toggle_module stops a running module (module.stop name=)",
+      fc2.calls == [("module.stop", {"name": "recon"})] and
+      msg2 == "stopped recon", f"calls={fc2.calls} msg={msg2}")
+
+    fc3 = _FC({"ok": False, "error": "out of scope"})
+    c("toggle_module reports a refused start",
+      "out of scope" in panel.toggle_module(fc3, modreply, 1))
+
     # --- the inline Client (framing against a fake socket) ----------------
     addr = b"\0pompanel-" + str(os.getpid()).encode()
     box, t = fake_server(addr, {"ok": True, "op": "status", "version": "t"})

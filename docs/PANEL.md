@@ -10,9 +10,9 @@ nothing.
 
 ## What it shows
 
-Three screens, on the soft keys (**View** → access points, **Edit** → stations,
-**Back** → home / close, **Refresh** → re-read now), refreshed every couple of
-seconds:
+Four screens, on the soft keys — **View** → access points, **Edit** → stations,
+**OK** → modules, **Back** → home / close, **Refresh** → re-read now — refreshed
+every couple of seconds:
 
 - **Home** — the overview: the **engagement** (its name, or `none (idle)`),
   **recon** (`N APs, M stations` and the channel while scanning, or `off`), the
@@ -24,6 +24,10 @@ seconds:
 - **Access points** — recon's AP table: each SSID with its channel and security.
 - **Stations** — recon's station table: each MAC with what it is probing or
   associated to.
+- **Modules** — every module with its running state and a cursor: **Next** moves
+  the cursor, **Toggle** starts the selected module if it is stopped and stops it
+  if it is running (over the trusted Unix socket); the result shows below — e.g.
+  `started apwatch`, or a refusal when the core's transmit gate says no.
 
 ## How it is built
 
@@ -88,8 +92,6 @@ app, give the runtime ~30 s to start, bring it to the front, and
 
 ## Next
 
-- **Start / stop** a module from the panel (state-changing, so scope- and
-  confirm-gated).
 - **Captures**: the handshake / PMKID / portal / eviltwin captures on the screen.
 - The **web UI** (the second client) for the deep work — scope editing, portal
   design, and report generation from the engagement log.

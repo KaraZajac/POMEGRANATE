@@ -152,7 +152,9 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       hermetic suite). Increment 2: view navigation — Home / Access points / Stations screens on
       the soft keys (ap_rows/station_rows host-tested; one Detail whose rows switch on a view
       state, since several views + show() drew blank), confirmed rendering and navigating on the
-      device. Start/stop controls and captures on-screen are the next increments.)
+      device. Increment 3: a Modules screen that starts/stops a module from the panel
+      (toggle_module -> module.start/stop over the trusted Unix socket; the core's transmit gate
+      still decides), confirmed on-device. Captures on-screen is the next increment.)
 - ☐ Web UI served by the core: the deep work (scope editing, portal design, captures, report).
 - ☐ Report generation from the engagement log.
 

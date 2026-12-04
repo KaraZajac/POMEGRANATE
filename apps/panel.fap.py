@@ -12,21 +12,25 @@ POMEGRANATE is one core service (``pomegranated``) with modules behind it; the
 clients in front only talk to the core's API (docs/ARCHITECTURE.md). This is the
 first of the two clients: a FlipCTL app that reads the core over its Unix socket
 and shows, at a glance, what the operator needs with no laptop. It transmits
-nothing and changes nothing (yet — start/stop controls come next); it is a
-reader.
+nothing itself; it reads the core and can start or stop a module through it (the
+core's transmit gate still decides).
 
 Views, navigated with the soft keys:
 
 - **Home** — the overview: the engagement, recon's picture (APs / stations /
   channel), the running modules, and the blue detectors' threats worst first.
-  ``APs`` and ``Stations`` drill in; ``Refresh`` re-reads now.
+  ``APs`` / ``Stations`` drill in, ``Mods`` opens the modules; ``Refresh``
+  re-reads now.
 - **Access points** — recon's AP table (SSID, channel, security).
 - **Stations** — recon's station table (who is probing / associated).
+- **Modules** — every module with its running state; a cursor picks one and
+  Toggle starts or stops it (the core's transmit gate still decides).
 
 Drawn with the ``flipctl`` package FlipCTL's Python Runtime carries, so it runs
 on the device, not the host. The view logic is pure (``overview_rows`` /
-``ap_rows`` / ``station_rows`` are functions of the core's replies, returning
-abstract row tuples), so it is host-tested without that runtime
+``ap_rows`` / ``station_rows`` / ``modules_rows`` are functions of the core's
+replies returning abstract row tuples, and ``toggle_module`` is the one write),
+so it is host-tested without that runtime
 (tests/panel_unit.py); ``render`` is the thin map onto flipctl's widgets. The
 ``flipctl`` import is guarded so the module imports on the host for the test.
 Labels are kept ASCII — the panel font has no glyph for the likes of a middle
@@ -189,6 +193,43 @@ def station_rows(replies):
     return rows
 
 
+def modules_rows(replies, sel, note=None):
+    """the modules with a cursor on @sel; @note is the last action's feedback."""
+    bad = _unreachable(replies)
+    if bad:
+        return bad
+    mods = (replies.get("modules") or {}).get("modules") or []
+    if not mods:
+        return [("text", "No modules", True)]
+    sel = sel % len(mods)
+    rows = []
+    for i, m in enumerate(mods):
+        mark = ">" if i == sel else " "
+        rows.append(("pair", f"{mark} {m.get('name', '?')}",
+                     "running" if m.get("running") else "stopped", i != sel))
+    if note:
+        rows.append(("rule",))
+        rows.append(("text", note, False))
+    return rows
+
+
+def toggle_module(client, replies, sel):
+    """start the selected module if stopped, stop it if running; return a short
+    feedback string (the core's transmit gate still decides for red modules)."""
+    mods = (replies.get("modules") or {}).get("modules") or []
+    if not mods:
+        return "no modules"
+    m = mods[sel % len(mods)]
+    name = m.get("name", "?")
+    if m.get("running"):
+        r = client.call("module.stop", name=name)
+        return (f"stopped {name}" if r.get("ok")
+                else f"stop {name}: {r.get('error', 'failed')}")
+    r = client.call("module.start", name=name)
+    return (f"started {name}" if r.get("ok")
+            else f"{name}: {r.get('error', 'refused')}")
+
+
 # --- rendering (the thin map onto flipctl; runs only on the device) ------
 
 def render(rows):
@@ -208,33 +249,75 @@ def main():
     # renders reliably, rather than several views and show() (which draws blank).
     client = Client()
     state = {"replies": {"status": {"ok": False, "error": "starting"}},
-             "view": "home",
+             "view": "home", "sel": 0, "note": None,
              "rows": [("text", "Reading pomegranated...", True)]}
-    views = {"home": overview_rows, "aps": ap_rows, "stations": station_rows}
+    buttons = {
+        "home": ["Close", "APs", "Mods", "Stns", "Refresh"],
+        "aps": ["Home", "Stns", "Mods", "", "Refresh"],
+        "stations": ["Home", "APs", "Mods", "", "Refresh"],
+        "modules": ["Home", "Next", "Toggle", "", "Refresh"]}
+
+    def nmods():
+        return len((state["replies"].get("modules") or {}).get("modules") or [])
 
     def recompute():
-        state["rows"] = views.get(state["view"], overview_rows)(state["replies"])
+        v = state["view"]
+        if v == "aps":
+            state["rows"] = ap_rows(state["replies"])
+        elif v == "stations":
+            state["rows"] = station_rows(state["replies"])
+        elif v == "modules":
+            state["rows"] = modules_rows(state["replies"], state["sel"],
+                                         state["note"])
+        else:
+            state["rows"] = overview_rows(state["replies"])
 
     app = flipctl.Detail(rows=lambda: render(state["rows"]),
-                         buttons=["Home", "APs", "", "Stations", "Refresh"])
+                         buttons=buttons["home"])
     now = {"flag": False}
+
+    def goto(view):
+        state["view"], state["note"] = view, None
+        try:                              # per-view soft-key labels, if settable
+            app.buttons = buttons.get(view, buttons["home"])
+        except Exception:
+            pass
+        recompute()
+        app.redraw()
 
     @app.on_key
     def _(key):
-        if key is flipctl.Key.VIEW:
-            state["view"] = "aps"
-        elif key is flipctl.Key.EDIT:
-            state["view"] = "stations"
-        elif key is flipctl.Key.RUN:
+        v = state["view"]
+        if key is flipctl.Key.RUN:        # Refresh (any view)
             now["flag"] = True
-        elif key in (flipctl.Key.BACK, flipctl.Key.ESCAPE):
-            if state["view"] == "home":
+            return True
+        if key in (flipctl.Key.BACK, flipctl.Key.ESCAPE):
+            if v == "home":
                 return False              # home + Back: let FlipCTL close the app
-            state["view"] = "home"
+            goto("home")
+            return True
+        if v == "modules":
+            if key is flipctl.Key.VIEW:           # Next module
+                state["sel"] = (state["sel"] + 1) % max(1, nmods())
+                state["note"] = None
+            elif key is flipctl.Key.OK:           # Toggle start / stop
+                state["note"] = toggle_module(client, state["replies"],
+                                              state["sel"])
+            else:
+                return False
+            recompute()
+            app.redraw()
+            return True
+        # home / aps / stations
+        if key is flipctl.Key.OK:
+            state["sel"] = 0
+            goto("modules")
+        elif key is flipctl.Key.VIEW:
+            goto("stations" if v == "aps" else "aps")
+        elif key is flipctl.Key.EDIT:
+            goto("stations")
         else:
             return False
-        recompute()
-        app.redraw()
         return True
 
     async def loop():
