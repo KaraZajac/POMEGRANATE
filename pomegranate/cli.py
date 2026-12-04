@@ -281,6 +281,16 @@ def _print(cmd, resp):
         print(line)
         for p in resp.get("payloads", []):
             print(f"  {p}")
+    elif cmd in ("c2", "c2-enroll", "c2-unenroll"):
+        st = resp.get("status") or resp
+        print(f"c2: {'enrolled' if st.get('enrolled') else 'not enrolled'}"
+              + (f"  {st.get('device')} -> {st.get('url')}"
+                 if st.get("enrolled") else ""))
+        if st.get("last_checkin"):
+            print(f"  last check-in {st['last_checkin']:.0f}  "
+                  f"tasks run {st.get('tasks_run', 0)}")
+        if st.get("last_error"):
+            print(f"  last error: {st['last_error']}")
 
 
 def _request(args):
@@ -335,6 +345,13 @@ def _request(args):
         return "payload.run", {"name": args.name}
     if c == "payload-stop":
         return "payload.stop", {}
+    if c == "c2":
+        return "c2", {}
+    if c == "c2-enroll":
+        return "c2.enroll", {"url": args.url, "device": args.device,
+                             "secret": args.secret, "interval": args.interval}
+    if c == "c2-unenroll":
+        return "c2.unenroll", {}
     if c == "token":
         return "token", {}
     if c == "firewall":
@@ -546,6 +563,13 @@ def _build_parser():
     pr.add_argument("name", nargs="?", help="a payload in the device's payloads dir")
     pr.add_argument("--file", help="read and run a local payload file instead")
     sub.add_parser("payload-stop", help="stop the running payload")
+    sub.add_parser("c2", help="the C2 enrolment and check-in state")
+    ce = sub.add_parser("c2-enroll", help="enrol with a self-hosted C2 server")
+    ce.add_argument("--url", required=True, help="the C2 check-in URL (https://...)")
+    ce.add_argument("--device", default=None, help="this device's id")
+    ce.add_argument("--secret", default=None, help="the enrolment secret")
+    ce.add_argument("--interval", type=int, default=60, help="check-in seconds")
+    sub.add_parser("c2-unenroll", help="stop checking in to the C2")
     return ap
 
 

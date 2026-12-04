@@ -25,6 +25,7 @@ import urllib.request
 
 from . import __version__, firewall, interfaces, uplink
 from . import engagement as eng
+from . import c2 as c2_mod
 from . import campaign as campaign_mod
 from . import engagementlog
 from . import location as location_mod
@@ -79,6 +80,9 @@ class Daemon:
         self._payload = payload_mod.Runner(
             execute=lambda step: self.handle(step, authenticated=True),
             log_fn=self.log_event)
+        self._c2 = c2_mod.Agent(execute_task=self._c2_task,
+                                status_fn=lambda: self.h_status({}),
+                                log_fn=self.log_event)
 
     # --- request handlers: (self, req) -> reply dict -------------------
 
@@ -469,6 +473,44 @@ class Daemon:
         return {"ok": True, "stopped": self._payload.stop(),
                 "status": self._payload.status()}
 
+    def _c2_task(self, task):
+        """run one bounded C2 task through the gated API — the scope and transmit
+        gates still apply, so a C2 can only trigger what the operator pre-loaded."""
+        t = task.get("task")
+        if t == "campaign":
+            return self.handle({"op": "campaign.start", "name": task.get("name"),
+                                "deliver": task.get("deliver")},
+                               authenticated=True)
+        if t == "payload":
+            return self.handle({"op": "payload.run", "name": task.get("name")},
+                               authenticated=True)
+        if t == "report":
+            return self.handle({"op": "engagement.deliver",
+                                "url": task.get("url")}, authenticated=True)
+        if t == "stop":
+            self._campaign.stop()
+            self._payload.stop()
+            return {"ok": True}
+        return {"ok": False, "error": f"unknown task {t!r}"}
+
+    def h_c2(self, req):
+        """the C2 enrolment and check-in state (open; the secret is never shown)"""
+        return {"ok": True, **self._c2.status()}
+
+    def h_c2_enroll(self, req):
+        """enrol with a self-hosted C2 (gated)"""
+        try:
+            self._c2.enroll(req.get("url"), req.get("device"),
+                            req.get("secret"), req.get("interval", 60))
+        except (ValueError, TypeError) as ex:
+            return {"ok": False, "error": str(ex)}
+        return {"ok": True, "status": self._c2.status()}
+
+    def h_c2_unenroll(self, req):
+        """stop checking in to the C2 (gated)"""
+        self._c2.unenroll()
+        return {"ok": True, "status": self._c2.status()}
+
     def _scope_edit(self, req, op):
         e = self._store().active()
         if e is None:
@@ -533,6 +575,9 @@ class Daemon:
         "payloads": h_payloads,
         "payload.run": h_payload_run,
         "payload.stop": h_payload_stop,
+        "c2": h_c2,
+        "c2.enroll": h_c2_enroll,
+        "c2.unenroll": h_c2_unenroll,
         "scope.add": h_scope_add,
         "scope.remove": h_scope_remove,
         "scope.check": h_scope_check,
@@ -546,7 +591,7 @@ class Daemon:
                           "modules", "module.status", "recon", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
-                          "engagement.report", "campaigns", "payloads",
+                          "engagement.report", "campaigns", "payloads", "c2",
                           "scope.check"})
 
     def handle(self, req, authenticated=False):

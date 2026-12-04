@@ -68,7 +68,9 @@ correctness property (see [ENGAGEMENT.md](ENGAGEMENT.md)).
   `campaign-start` / `campaign-stop` (templated automated runs), `plugins`
   (the drop-in modules loaded at startup; see [PLUGINS.md](PLUGINS.md)), and the
   payload commands `payloads` / `payload-run` / `payload-stop` (on-device
-  automation scripts; see [PAYLOADS.md](PAYLOADS.md)).
+  automation scripts; see [PAYLOADS.md](PAYLOADS.md)), and the fleet commands
+  `c2` / `c2-enroll` / `c2-unenroll` (check in to a self-hosted C2; see
+  [FLEET.md](FLEET.md)).
 
 ### Increment 3 — the second transport and the token
 
