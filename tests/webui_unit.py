@@ -10,8 +10,10 @@ HTTP transport. These checks cover: the core serves the page from ``GET /`` with
 the right content type; the page is self-contained (no external resource fetches,
 for an offline device) and references the API and the read-only ops it polls; the
 read-only page never embeds the first-run token; ``GET /health`` is still JSON;
-and the whole read-only data path the page reads answers over HTTP with no token.
-Standard library only; well under a second.
+the whole read-only data path the page reads answers over HTTP with no token;
+and the token-gated write paths the page drives — start/stop a module and the
+scope editor (scope.add / scope.remove) — are refused without the token and
+round-trip with it. Standard library only; well under a second.
 """
 import http.client
 import pathlib
@@ -69,6 +71,14 @@ def main():
                '"module.stop"', "pom_token", 'id="unlock"', 'id="token-input"',
                "Authorization"))
     c("the page carries the module controls and the token-entry UX", ctrl)
+
+    # 3d. the scope editor is present: it reads the scope from the engagement
+    #     reply it already polls and writes via the gated scope.add/scope.remove
+    scope_ui = all(s in page for s in ("renderScope", '"scope.add"',
+                   '"scope.remove"', 'id="scope-add"', 'id="scope-value"',
+                   'id="scope-list"', 'id="scope-kind"'))
+    c("the page carries the scope editor (reads engagement, writes scope.add/remove)",
+      scope_ui)
 
     # 3c. every element id the script looks up exists in the markup (catches a
     #     script/DOM drift -- e.g. a renamed header element -- with no browser)
@@ -152,6 +162,37 @@ def main():
               and (stopped.get("module") or {}).get("running") is False,
               f"no_tok={no_tok.get('auth')} start={started.get('ok')} "
               f"stop={stopped.get('ok')}")
+
+            # 10. the gated scope-editor path, over HTTP: refused without the
+            #     token, round-trips with it, shows up on the open read path the
+            #     page uses, and the core's scope decision reflects it. Needs an
+            #     active engagement, opened with the token as the operator would.
+            opened = HTTPClient("127.0.0.1", port, token=tok).call(
+                "engagement.open", name="webui-scope", authorization="SOW-WEBUI")
+            s_no_tok = HTTPClient("127.0.0.1", port).call(
+                "scope.add", list="allow", kind="ssid", value="Corp-*")
+            s_added = HTTPClient("127.0.0.1", port, token=tok).call(
+                "scope.add", list="allow", kind="ssid", value="Corp-*")
+            eng = HTTPClient("127.0.0.1", port).call("engagement")   # open read
+            allowed = (((eng.get("engagement") or {}).get("scope") or {})
+                       .get("allow", {}).get("ssid", []))
+            checked = HTTPClient("127.0.0.1", port).call(
+                "scope.check", kind="ssid", value="Corp-Guest")
+            s_removed = HTTPClient("127.0.0.1", port, token=tok).call(
+                "scope.remove", list="allow", kind="ssid", value="Corp-*")
+            eng2 = HTTPClient("127.0.0.1", port).call("engagement")
+            gone = "Corp-*" not in (((eng2.get("engagement") or {})
+                    .get("scope") or {}).get("allow", {}).get("ssid", []))
+            c("scope.add/remove is token-gated over HTTP, round-trips, and the "
+              "open read path and scope.check reflect it",
+              opened.get("ok") is True
+              and s_no_tok.get("ok") is False and s_no_tok.get("auth") is True
+              and s_added.get("ok") is True and "Corp-*" in allowed
+              and checked.get("in_scope") is True
+              and s_removed.get("ok") is True and gone,
+              f"opened={opened.get('ok')} no_tok_auth={s_no_tok.get('auth')} "
+              f"added={s_added.get('ok')} allowed={allowed} "
+              f"checked={checked.get('in_scope')} gone={gone}")
         finally:
             srv.shutdown()
             srv.server_close()

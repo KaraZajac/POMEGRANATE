@@ -3,9 +3,9 @@
 <!-- The POMEGRANATE web UI: the second client, served by the core itself over
      its HTTP transport (management interface only). A self-contained page (no
      external resources, for an offline device): it is a client of POST /api,
-     exactly as the panel app is a client of the Unix socket. This increment is
-     the read-only dashboard; scope editing, portal design and report generation
-     land in the increments that follow. -->
+     exactly as the panel app is a client of the Unix socket. It is the live
+     dashboard plus the token-gated controls: start / stop a module and edit the
+     engagement's scope. Portal design and report generation follow. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -181,6 +181,36 @@
   .cap-group { margin-bottom:14px; }
   .cap-group h3 { font-size:12px; color:var(--dim); margin:0 0 6px; font-weight:600; }
   .dim { color:var(--dim); }
+  /* scope editor: the allow/deny lists as removable chips, plus an add row */
+  .scope-cell { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip {
+    display:inline-flex; align-items:center; gap:3px; font-family:var(--mono);
+    font-size:12px; background:var(--panel2); border:1px solid var(--border);
+    border-radius:6px; padding:2px 3px 2px 8px;
+  }
+  .chip.allow { border-color:#1f3a30; }
+  .chip.deny { border-color:#3a2126; }
+  .chip-x {
+    font:inherit; font-size:14px; line-height:1; cursor:pointer; color:var(--dim);
+    background:transparent; border:none; padding:0 4px; border-radius:4px;
+  }
+  .chip-x:hover { color:var(--high); background:#241317; }
+  .chip-x:disabled { color:var(--faint); cursor:not-allowed; background:transparent; }
+  .scope-add {
+    display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-top:14px;
+    padding-top:13px; border-top:1px solid var(--border);
+  }
+  .scope-add select, .scope-add input {
+    font:inherit; font-size:12.5px; color:var(--text); background:var(--bg);
+    border:1px solid var(--border); border-radius:7px; padding:6px 9px;
+  }
+  .scope-add input { font-family:var(--mono); min-width:200px; flex:1; }
+  .scope-add select:focus, .scope-add input:focus {
+    outline:none; border-color:var(--accent-dim);
+  }
+  .scope-add :disabled { color:var(--faint); cursor:not-allowed; }
+  .scope-add .hint { color:var(--faint); font-size:12px; }
+  .scope-note { margin-top:12px; font-size:12.5px; color:var(--medium); }
   footer {
     max-width:1120px; margin:0 auto; padding:0 20px 30px; color:var(--faint);
     font-size:11.5px; display:flex; justify-content:space-between; gap:12px;
@@ -227,6 +257,27 @@
     <div id="modules"><div class="muted">reading&hellip;</div></div>
   </section>
 
+  <section class="block">
+    <h2>Scope <span class="count" id="scope-count"></span></h2>
+    <div id="scope"><div class="muted">reading&hellip;</div></div>
+    <div class="scope-add" id="scope-add">
+      <select id="scope-list" title="which list">
+        <option value="allow">allow</option>
+        <option value="deny">deny</option>
+      </select>
+      <select id="scope-kind" title="subject kind">
+        <option value="ssid">ssid</option>
+        <option value="bssid">bssid</option>
+        <option value="client">client</option>
+        <option value="net">net</option>
+        <option value="channel">channel</option>
+      </select>
+      <input id="scope-value" autocomplete="off" spellcheck="false" placeholder="value">
+      <button class="btn" id="scope-add-btn">Add</button>
+      <span class="hint" id="scope-hint">unlock to edit scope</span>
+    </div>
+  </section>
+
   <section class="block two-col">
     <div>
       <h2>Access points <span class="count" id="ap-count"></span></h2>
@@ -254,14 +305,23 @@
 <script>
 "use strict";
 // The web UI is a client of the core's HTTP API, like the panel is of the
-// socket. It reads only the open (no-token) ops; start/stop and the editors
-// that need the token arrive in later increments. All air-sourced strings
-// (SSIDs, probes, device names) are written with textContent, never innerHTML.
+// socket. Monitoring reads the open (no-token) ops; the token-gated writes are
+// start / stop a module and editing the engagement's scope. All air-sourced
+// strings (SSIDs, probes, device names) are written with textContent, not HTML.
 
 const OPS = ["status","engagement","modules","recon","apwatch","deauthwatch",
              "capture","portal","eviltwin"];
 const SEV_ORDER = { high:3, medium:2, low:1, info:0 };
 const REFRESH_MS = 2500;
+// scope subject kinds (match pomegranate/scope.py) and an entry-format hint each
+const KINDS = ["ssid","bssid","client","net","channel"];
+const KIND_HINT = {
+  ssid:"exact name or pattern, e.g. Corp-*",
+  bssid:"full MAC or OUI prefix, e.g. 02:aa:bb",
+  client:"client MAC or OUI prefix",
+  net:"CIDR or vlan:, e.g. 10.0.0.0/8",
+  channel:"channel or band:, e.g. 36 or band:5",
+};
 let lastUpdate = 0;
 
 // The token is per-viewer: it lives in this tab's sessionStorage only, is never
@@ -483,6 +543,97 @@ async function controlModule(name, running, btn) {
   refreshAll();
 }
 
+// --- scope (the engagement's allow/deny lists; edits are token-gated) -----
+// The scope arrives inside the engagement reply the page already polls, so it
+// is read with no token. Adding and removing entries goes through scope.add /
+// scope.remove, which the core gates behind the token, exactly like start/stop.
+// The add row is static markup (wired once) so the 2.5s poll never wipes what
+// is being typed; only the chip display below is rebuilt each refresh.
+function scopeChip(list, kind, value, locked) {
+  const chip = el("span", "chip " + list);
+  chip.appendChild(el("span", null, value));          // textContent: XSS-safe
+  const x = el("button", "chip-x", "×");
+  if (locked) { x.disabled = true; x.title = "unlock to edit scope"; }
+  else { x.title = "remove from " + list;
+    x.addEventListener("click", () => scopeControl("remove", list, kind, value, x)); }
+  chip.appendChild(x);
+  return chip;
+}
+function scopeCell(list, kind, entries, locked) {
+  const cell = el("div", "scope-cell");
+  if (!entries || !entries.length) {
+    cell.appendChild(el("span", "dim", "—")); return cell;
+  }
+  entries.forEach(v => cell.appendChild(scopeChip(list, kind, String(v), locked)));
+  return cell;
+}
+function renderScope(r) {
+  const host = document.getElementById("scope"); clear(host);
+  const countEl = document.getElementById("scope-count");
+  const eng = (r.engagement || {}).engagement;
+  const locked = !getToken();
+  if (!eng) {
+    host.appendChild(muted("No engagement — open one to define what is in scope."));
+    countEl.textContent = "";
+    updateScopeForm(false, locked);
+    return;
+  }
+  const scope = eng.scope || {};
+  const allow = scope.allow || {}, deny = scope.deny || {};
+  let total = 0, allowCount = 0;
+  KINDS.forEach(k => {
+    total += (allow[k] || []).length + (deny[k] || []).length;
+    allowCount += (allow[k] || []).length;
+  });
+  countEl.textContent = total ? ("(" + total + ")") : "";
+  const rows = KINDS.map(k => [
+    el("span", "mono dim", k),
+    scopeCell("allow", k, allow[k], locked),
+    scopeCell("deny", k, deny[k], locked),
+  ]);
+  host.appendChild(table(["Kind","Allow","Deny"], rows));
+  if (!allowCount) host.appendChild(el("div", "scope-note",
+    "Allow-list empty — nothing is in scope yet (fail-closed): no module may "
+    + "transmit until a target is allowed."));
+  updateScopeForm(true, locked);
+}
+function updateScopeForm(hasEng, locked) {
+  const disabled = !hasEng || locked;
+  ["scope-list","scope-kind","scope-value","scope-add-btn"].forEach(id => {
+    document.getElementById(id).disabled = disabled;
+  });
+  document.getElementById("scope-hint").textContent =
+    !hasEng ? "open an engagement to edit its scope"
+    : locked ? "unlock to edit scope"
+    : "deny wins; an empty allow-list is in scope of nothing";
+}
+function updateScopePlaceholder() {
+  const kind = document.getElementById("scope-kind").value;
+  document.getElementById("scope-value").placeholder = KIND_HINT[kind] || "value";
+}
+function scopeAdd() {
+  const list = document.getElementById("scope-list").value;
+  const kind = document.getElementById("scope-kind").value;
+  const input = document.getElementById("scope-value");
+  const value = input.value.trim();
+  if (!value) { toast("enter a value to add", "err"); input.focus(); return; }
+  input.value = "";
+  scopeControl("add", list, kind, value, document.getElementById("scope-add-btn"));
+}
+async function scopeControl(verb, list, kind, value, btn) {
+  const op = verb === "add" ? "scope.add" : "scope.remove";
+  if (btn) btn.disabled = true;
+  toast((verb === "add" ? "adding " : "removing ") + list + " " + kind
+        + " " + value + "…", "pending");
+  const r = await api(op, { list, kind, value });
+  if (r.ok) toast((verb === "add" ? "added " : "removed ") + list + " "
+                  + kind + " " + value, "ok");
+  else if (r.auth) { toast("unlock required to edit scope", "err");
+    clearToken(); updateLock(); }
+  else toast("scope: " + (r.error || "refused"), "err");
+  refreshAll();
+}
+
 // --- recon tables ---------------------------------------------------------
 function renderAPs(r) {
   const host = document.getElementById("aps"); clear(host);
@@ -563,6 +714,7 @@ function render(r) {
   renderCards(r);
   renderThreats(r);
   renderModules(r);
+  renderScope(r);
   renderAPs(r);
   renderStations(r);
   renderCaptures(r);
@@ -633,7 +785,13 @@ document.getElementById("token-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") saveToken();
   else if (e.key === "Escape") closeTokenbar();
 });
+document.getElementById("scope-add-btn").addEventListener("click", scopeAdd);
+document.getElementById("scope-kind").addEventListener("change", updateScopePlaceholder);
+document.getElementById("scope-value").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") scopeAdd();
+});
 setInterval(tickUpdated, 1000);
+updateScopePlaceholder();
 updateLock();
 loop();
 </script>

@@ -180,7 +180,16 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       still decides). Host-tested (the gated write round-trips over HTTP, refused without the
       token; plus a static check that every element the script looks up exists), and the
       unlock -> verify -> start -> flip -> toast flow confirmed in a headless browser over the
-      DevTools Protocol. The editors reuse this unlock.)
+      DevTools Protocol. The editors reuse this unlock. Increment 3: scope
+      editing -- view and edit the engagement's allow/deny lists (ssid / bssid /
+      client / net / channel), the gate the attack modules obey. The scope
+      arrives in the `engagement` reply the page already polls, so it is shown
+      with no token; adding and removing entries go through the gated
+      `scope.add` / `scope.remove`, reusing the increment-2 unlock, with a
+      kind-aware entry hint and a fail-closed note when the allow-list is empty.
+      Host-tested (the gated scope write round-trips over HTTP and the open read
+      path + `scope.check` reflect it) and the add/remove flow confirmed in a
+      headless browser. Portal design and the report follow.)
 - ☐ Report generation from the engagement log.
 
 ## M7: The wired side ☐
