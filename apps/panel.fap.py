@@ -118,7 +118,7 @@ def overview_rows(replies):
     if rst.get("scanning"):
         aps = len(rec.get("access_points") or [])
         sta = len(rec.get("stations") or [])
-        rows.append(("pair", "Recon", f"{aps} APs · {sta} stations", False))
+        rows.append(("pair", "Recon", f"{aps} APs, {sta} stations", False))
         rows.append(("pair", "Channel", str(rst.get("channel") or "-"), True))
     else:
         rows.append(("pair", "Recon", "off", False))
@@ -135,7 +135,7 @@ def overview_rows(replies):
         for sev, kind, who in findings[:6]:
             rows.append(("pair", sev.upper(), f"{kind} {who}", False))
         if len(findings) > 6:
-            rows.append(("text", f"… and {len(findings) - 6} more", True))
+            rows.append(("text", f"... and {len(findings) - 6} more", True))
     else:
         rows.append(("text", "No threats detected", True))
     return rows
@@ -157,7 +157,7 @@ def render(rows):
 
 def main():
     client = Client()
-    state = {"rows": [("text", "Reading pomegranated…", True)]}
+    state = {"rows": [("text", "Reading pomegranated...", True)]}
     app = flipctl.Detail(rows=lambda: render(state["rows"]),
                          buttons=["Close", "", "", "", "Refresh"])
     now = {"flag": False}

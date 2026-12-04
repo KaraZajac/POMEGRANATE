@@ -114,7 +114,7 @@ def main():
     r = panel.overview_rows(active)
     c("active: engagement, recon counts + channel, running modules",
       ("pair", "Engagement", "jobA", False) in r and
-      ("pair", "Recon", "4 APs · 3 stations", False) in r and
+      ("pair", "Recon", "4 APs, 3 stations", False) in r and
       ("pair", "Channel", "6", True) in r and
       ("pair", "Running", "recon, apwatch, deauthwatch", True) in r, f"r={r}")
     c("active: both detectors' findings appear as HIGH rows",

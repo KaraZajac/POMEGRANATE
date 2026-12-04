@@ -75,11 +75,12 @@ python3 tests/panel_unit.py   # overview_rows (idle / active / worst-first / cap
 ```
 
 The view logic and the socket client are proven on the host, with no emulator and
-no flipctl. The on-device render — the thin flipctl layer — is a **manual** step:
-FlipCTL's App Manager needs on-screen interaction to fetch the Python Runtime and
-launch a `.fap.py`, so it does not run headlessly and is not in the test suite.
-Open the app on the panel as above, then `./flipperoneemu shot -n dev out.png` to
-capture it.
+no flipctl. The on-device render — the thin flipctl layer — is **confirmed** on
+the emulator: the panel draws the overview with live recon data. It needs the
+network (to fetch the Python Runtime once) and the FlipCTL runtime, so it is not
+in the standard-library test suite; to see it, install the runtime and open the
+app, give the runtime ~30 s to start, bring it to the front, and
+`./flipperoneemu shot -n dev out.png` the panel.
 
 ## Next
 
