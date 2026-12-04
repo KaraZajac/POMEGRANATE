@@ -64,7 +64,8 @@ correctness property (see [ENGAGEMENT.md](ENGAGEMENT.md)).
   `scope-add` / `scope-rm` / `scope-check`, `log`, `report` (the Markdown client
   report, from the open `engagement.report` op), `deliver` (POST that report to a
   collector URL), `location` / `set-location` (the device position that geotags
-  the log), `wigle` (the recon survey as WiGLE CSV), `campaigns` /
+  the log), `wigle` (the recon survey as WiGLE CSV), `pool` (the probe/SSID pool —
+  networks clients want), `campaigns` /
   `campaign-start` / `campaign-stop` (templated automated runs), `plugins`
   (the drop-in modules loaded at startup; see [PLUGINS.md](PLUGINS.md)), and the
   payload commands `payloads` / `payload-run` / `payload-stop` (on-device

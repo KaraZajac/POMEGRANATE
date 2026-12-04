@@ -115,6 +115,13 @@ def _print(cmd, resp):
                   "set-location)")
     elif cmd == "wigle":
         print(resp.get("csv", ""), end="")
+    elif cmd == "pool":
+        pl = resp.get("pool", [])
+        if not pl:
+            print("probe pool: (no probed SSIDs seen)")
+        for e in pl:
+            clients = f"   [{', '.join(e['clients'])}]" if e.get("clients") else ""
+            print(f"  {e['count']:>3}  {e['ssid']}{clients}")
     elif cmd == "plugins":
         print(f"plugins dir: {resp.get('dir')}")
         for p in resp.get("loaded", []):
@@ -366,6 +373,8 @@ def _request(args):
                                 "clear": args.clear}
     if c == "wigle":
         return "wigle", {}
+    if c == "pool":
+        return "pool", {}
     if c == "plugins":
         return "plugins", {}
     if c == "modules":
@@ -460,6 +469,7 @@ def _build_parser():
                     help="clear the manual position")
     sub.add_parser("wigle", help="export the recon survey as WiGLE CSV")
     sub.add_parser("modules", help="the modules and what each is")
+    sub.add_parser("pool", help="the probe/SSID pool (networks clients want)")
     sub.add_parser("plugins", help="the drop-in modules loaded at startup")
     sub.add_parser("recon", help="the live recon picture (APs and stations)")
     sub.add_parser("capture", help="captured handshakes and PMKIDs (hashcat 22000)")

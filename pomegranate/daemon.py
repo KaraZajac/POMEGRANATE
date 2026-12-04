@@ -32,6 +32,7 @@ from . import location as location_mod
 from . import module as module_mod
 from . import payload as payload_mod
 from . import plugins as plugins_mod
+from . import pool as pool_mod
 from . import report as report_mod
 from . import wigle as wigle_mod
 from . import apwatch as _apwatch        # noqa: F401 (registers the module)
@@ -144,6 +145,12 @@ class Daemon:
         csv = wigle_mod.to_csv(aps, position=self.location.current(),
                                app_release=__version__)
         return {"ok": True, "csv": csv, "count": len(aps)}
+
+    def h_pool(self, req):
+        """the probe/SSID pool from recon's stations — what to impersonate (open)"""
+        r = self._modules.get("recon")
+        sta = (r.picture().get("stations") if r else None) or []
+        return {"ok": True, "pool": pool_mod.probe_pool(sta)}
 
     # --- modules (recon is the first) ----------------------------------
 
@@ -547,6 +554,7 @@ class Daemon:
         "location": h_location,
         "set-location": h_set_location,
         "wigle": h_wigle,
+        "pool": h_pool,
         "plugins": h_plugins,
         "modules": h_modules,
         "module.status": h_module_status,
@@ -587,7 +595,7 @@ class Daemon:
     # else — role and engagement changes, and the token itself — is gated, so
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "location",
-                          "wigle", "plugins", "interfaces",
+                          "wigle", "pool", "plugins", "interfaces",
                           "modules", "module.status", "recon", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
