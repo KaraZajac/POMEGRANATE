@@ -60,7 +60,7 @@ def _capture_counts(handshakes):
     return hs, pm
 
 
-def build(engagement, log, captures, version="", generated=""):
+def build(engagement, log, captures, version="", generated="", location=None):
     """assemble the structured report. @engagement is ``Engagement.to_dict()``
     (optionally with ``can_transmit``) or None; @log is the list of log entries;
     @captures is ``{"handshakes": [...], "portal": [...], "eap": [...]}`` as the
@@ -79,6 +79,7 @@ def build(engagement, log, captures, version="", generated=""):
     return {
         "generated": generated,
         "version": version,
+        "location": location,
         "engagement": {
             "id": eng.get("id", ""), "name": eng.get("name", ""),
             "operator": eng.get("operator", ""), "client": eng.get("client", ""),
@@ -151,6 +152,11 @@ def to_markdown(report):
         L.append(f"**May transmit:** {'yes' if e['can_transmit'] else 'no'}")
     L.append(f"**Generated:** {report['generated'] or '—'}  ·  "
              f"core {report['version'] or '?'}")
+    loc = report.get("location")
+    if loc:
+        label = f" [{loc['label']}]" if loc.get("label") else ""
+        L.append(f"**Site / position:** {loc['lat']:.6f}, {loc['lon']:.6f} "
+                 f"({loc.get('source', '?')}){label}")
     L.append("")
 
     L.append("## Scope")

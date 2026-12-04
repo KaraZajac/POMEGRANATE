@@ -55,13 +55,15 @@ correctness property (see [ENGAGEMENT.md](ENGAGEMENT.md)).
   transmitting module must pass — no authorization reference, an empty allow-scope, or a
   passed end time each fails closed.
 - **The log** (`pomegranate/engagementlog.py`): append-only, one JSON object per line, each
-  stamped with a wall-clock and a monotonic time (and a GNSS position once the core reads the
-  modem's fix). The engagement opening and close and every scope edit are recorded now; module
+  stamped with a wall-clock and a monotonic time, and a device position (the modem's GNSS when
+  present, or a manual site fix set with `set-location`). The engagement opening and close and
+  every scope edit are recorded now; module
   actions and captures join them as those land. It is the evidence trail the report is built
   from.
 - **`pomctl`**: `engagement-open` / `engagement` / `engagement-close`, `scope` /
-  `scope-add` / `scope-rm` / `scope-check`, `log`, and `report` (the Markdown
-  client report, from the open `engagement.report` op).
+  `scope-add` / `scope-rm` / `scope-check`, `log`, `report` (the Markdown client
+  report, from the open `engagement.report` op), and `location` / `set-location`
+  (the device position that geotags the log).
 
 ### Increment 3 — the second transport and the token
 
@@ -194,5 +196,6 @@ library only; each device is torn down afterwards unless you pass `--keep`.
 ## Next
 
 - Fill in the log: module starts and stops, every transmit and target, captures by content
-  hash, and the GNSS position stamp once the core reads the modem's fix. This is the last of
-  M2, and it fills in as the modules that transmit and capture land (M3 onward).
+  hash. The position stamp is **wired** — every entry carries the device position (a manual
+  site fix via `set-location`, or the modem's GNSS when present); reading a live GNSS fix off
+  the 5G modem is the one remaining piece.

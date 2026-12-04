@@ -136,7 +136,17 @@ def main():
       and isinstance(report.to_markdown(none_r), str),
       f"none={none_r['engagement']}")
 
-    print(f"{'PASS' if not c.failed else 'FAIL'}: {c.failed} failed, 9 checks")
+    # 10. a position is carried onto the report cover when provided
+    pos = {"lat": 37.3317, "lon": -122.0325, "source": "manual", "label": "HQ"}
+    gr = report.build(eng, log, captures, version="0.9.0", generated="g",
+                      location=pos)
+    gmd = report.to_markdown(gr)
+    c("a position rides on the report (model + cover line)",
+      gr["location"] == pos and "Site / position:" in gmd
+      and "37.331700, -122.032500" in gmd and "(manual)" in gmd
+      and "[HQ]" in gmd, f"loc_in_md={'Site / position:' in gmd}")
+
+    print(f"{'PASS' if not c.failed else 'FAIL'}: {c.failed} failed, 10 checks")
     return 1 if c.failed else 0
 
 

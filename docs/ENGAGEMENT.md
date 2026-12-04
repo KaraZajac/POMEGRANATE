@@ -48,7 +48,8 @@ A target is in scope when it matches the allow-list and matches nothing in the d
 ## The log
 
 Append-only, one per engagement. It records, each with a wall-clock and monotonic timestamp
-and — when the modem has a fix — a GNSS position and fix quality:
+and a device position — the modem's GNSS when it has a fix, or a manual site fix the operator
+sets with `set-location`:
 
 - the engagement opening, scope edits, and the operator's affirmation of authorization;
 - every module start and stop;

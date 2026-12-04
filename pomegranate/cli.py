@@ -101,6 +101,18 @@ def _print(cmd, resp):
         sel = resp.get("selected")
         if sel and sel != active:
             print(f"  kernel egress now: {sel}")
+    elif cmd in ("location", "set-location"):
+        p = resp.get("position")
+        if not p:
+            print("position: none (no GNSS fix, no manual site set)")
+        else:
+            alt = f"  alt {p['alt']} m" if p.get("alt") is not None else ""
+            label = f"  [{p['label']}]" if p.get("label") else ""
+            print(f"position: {p['lat']:.6f}, {p['lon']:.6f}  "
+                  f"({p.get('source', '?')}){alt}{label}")
+        if cmd == "location" and not resp.get("gnss"):
+            print("  (modem GNSS not available; set a manual fix with "
+                  "set-location)")
     elif cmd == "capture":
         st = resp.get("status", {})
         print(f"capture: {'running' if st.get('running') else 'stopped'}"
@@ -276,6 +288,12 @@ def _request(args):
         return "firewall", {}
     if c == "uplink":
         return "uplink", {}
+    if c == "location":
+        return "location", {}
+    if c == "set-location":
+        return "set-location", {"lat": args.lat, "lon": args.lon,
+                                "alt": args.alt, "label": args.label,
+                                "clear": args.clear}
     if c == "modules":
         return "modules", {}
     if c == "recon":
@@ -357,6 +375,15 @@ def _build_parser():
                     help="print the nftables ruleset instead of the summary")
     sub.add_parser("uplink",
                    help="the uplinks, their preference, and the routing")
+    sub.add_parser("location", help="the device's current position")
+    sl = sub.add_parser("set-location",
+                        help="set or clear the manual site position")
+    sl.add_argument("--lat", type=float, help="latitude (-90..90)")
+    sl.add_argument("--lon", type=float, help="longitude (-180..180)")
+    sl.add_argument("--alt", type=float, default=None, help="altitude, metres")
+    sl.add_argument("--label", default=None, help="a name for the site")
+    sl.add_argument("--clear", action="store_true",
+                    help="clear the manual position")
     sub.add_parser("modules", help="the modules and what each is")
     sub.add_parser("recon", help="the live recon picture (APs and stations)")
     sub.add_parser("capture", help="captured handshakes and PMKIDs (hashcat 22000)")

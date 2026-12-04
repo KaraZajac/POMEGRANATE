@@ -13,13 +13,32 @@ import datetime
 import json
 import time
 
+# the core registers a callable returning the current position (dict) or None —
+# Location.current — so every log entry is geotagged (docs/ENGAGEMENT.md).
+_pos_provider = None
+
+
+def set_position_provider(fn):
+    """register the position source (the core sets it to Location.current)"""
+    global _pos_provider
+    _pos_provider = fn
+
+
+def _position():
+    if _pos_provider is None:
+        return None
+    try:
+        return _pos_provider()
+    except Exception:
+        return None
+
 
 def entry(event):
     """wrap @event (a dict) with the standard stamps"""
     e = {
         "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "mono": round(time.monotonic(), 3),
-        "pos": None,            # GNSS position, when the modem has a fix
+        "pos": _position(),     # device position (modem GNSS or a manual fix)
     }
     e.update(event)
     return e

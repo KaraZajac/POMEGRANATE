@@ -24,6 +24,7 @@ import time
 from . import __version__, firewall, interfaces, uplink
 from . import engagement as eng
 from . import engagementlog
+from . import location as location_mod
 from . import module as module_mod
 from . import report as report_mod
 from . import apwatch as _apwatch        # noqa: F401 (registers the module)
@@ -60,6 +61,8 @@ class Daemon:
                     "active": None, "forward": False, "orig_forward": None,
                     "error": None}
         self._modules = module_mod.build(self)
+        self.location = location_mod.Location()
+        engagementlog.set_position_provider(self.location.current)
 
     # --- request handlers: (self, req) -> reply dict -------------------
 
@@ -74,7 +77,8 @@ class Daemon:
                 "firewall": dict(self._fw),
                 "uplink": {"available": self._up["available"],
                            "active": self._up["active"],
-                           "forward": self._up["forward"]}}
+                           "forward": self._up["forward"]},
+                "position": self.location.current()}
 
     def h_token(self, req):
         """the API token (a gated op: only an authenticated caller gets it)"""
@@ -92,6 +96,26 @@ class Daemon:
         rep = uplink.report(self.state_dir)
         rep["ok"] = True
         return rep
+
+    def h_location(self, req):
+        """the device's current position (modem GNSS or a manual site fix)"""
+        return {"ok": True, "position": self.location.current(),
+                "gnss": self.location.gnss_available()}
+
+    def h_set_location(self, req):
+        """set, or clear, the manual site position (gated)"""
+        if req.get("clear"):
+            self.location.clear()
+            self.log_event(event="location.clear")
+            return {"ok": True, "position": self.location.current()}
+        try:
+            fix = self.location.set_manual(req.get("lat"), req.get("lon"),
+                                           req.get("alt"), req.get("label"))
+        except (TypeError, ValueError) as ex:
+            return {"ok": False, "error": str(ex)}
+        self.log_event(event="location.set", lat=fix["lat"], lon=fix["lon"],
+                       label=fix["label"])
+        return {"ok": True, "position": self.location.current()}
 
     # --- modules (recon is the first) ----------------------------------
 
@@ -314,7 +338,8 @@ class Daemon:
         generated = datetime.datetime.now(datetime.timezone.utc).isoformat()
         model = report_mod.build(eng_dict, engagementlog.read(e.log_path),
                                  captures, version=__version__,
-                                 generated=generated)
+                                 generated=generated,
+                                 location=self.location.current())
         return {"ok": True, "report": model,
                 "markdown": report_mod.to_markdown(model)}
 
@@ -351,6 +376,8 @@ class Daemon:
         "token": h_token,
         "firewall": h_firewall,
         "uplink": h_uplink,
+        "location": h_location,
+        "set-location": h_set_location,
         "modules": h_modules,
         "module.status": h_module_status,
         "module.start": h_module_start,
@@ -379,7 +406,8 @@ class Daemon:
     # Ops that need no authentication: read-only and non-secret. Everything
     # else — role and engagement changes, and the token itself — is gated, so
     # a new op is closed to unauthenticated callers until it is listed here.
-    OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "interfaces",
+    OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "location",
+                          "interfaces",
                           "modules", "module.status", "recon", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
