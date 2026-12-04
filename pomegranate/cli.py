@@ -253,6 +253,9 @@ def _print(cmd, resp):
             print(f"{row.get('ts', '')}  {row.get('event', '?')}{tail}")
     elif cmd == "report":
         print(resp.get("markdown", ""), end="")
+    elif cmd == "deliver":
+        print(f"delivered: HTTP {resp.get('status')} "
+              f"({resp.get('bytes')} bytes)")
 
 
 def _request(args):
@@ -284,6 +287,9 @@ def _request(args):
         return "engagement.log", {"limit": args.n}
     if c == "report":
         return "engagement.report", {}
+    if c == "deliver":
+        return "engagement.deliver", {"url": args.url, "format": args.format,
+                                      "header": args.header}
     if c == "token":
         return "token", {}
     if c == "firewall":
@@ -472,6 +478,13 @@ def _build_parser():
                     help="show only the last N entries")
     sub.add_parser("report",
                    help="build the engagement report (Markdown, from the log)")
+    dl = sub.add_parser("deliver",
+                        help="POST the engagement report to a URL (your collector)")
+    dl.add_argument("--url", required=True, help="https://... intake endpoint")
+    dl.add_argument("--format", choices=["markdown", "json"], default="markdown",
+                    help="report body format (default markdown)")
+    dl.add_argument("--header", default=None,
+                    help="an extra request header 'Name: value' (e.g. auth)")
     return ap
 
 

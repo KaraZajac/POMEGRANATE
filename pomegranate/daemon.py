@@ -20,6 +20,8 @@ import socket
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 
 from . import __version__, firewall, interfaces, uplink
 from . import engagement as eng
@@ -329,10 +331,11 @@ class Daemon:
         return {"ok": True, "log": engagementlog.read(e.log_path,
                                                        req.get("limit"))}
 
-    def h_engagement_report(self, req):
+    def _report_model(self):
+        """the structured report for the active engagement, or None if none"""
         e = self._store().active()
         if e is None:
-            return {"ok": False, "error": "no active engagement"}
+            return None
         cap = self._modules.get("capture")
         portal = self._modules.get("portal")
         evil = self._modules.get("eviltwin")
@@ -345,12 +348,54 @@ class Daemon:
         eng_dict = e.to_dict()
         eng_dict["can_transmit"] = ok
         generated = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        model = report_mod.build(eng_dict, engagementlog.read(e.log_path),
-                                 captures, version=__version__,
-                                 generated=generated,
-                                 location=self.location.current())
+        return report_mod.build(eng_dict, engagementlog.read(e.log_path),
+                                captures, version=__version__,
+                                generated=generated,
+                                location=self.location.current())
+
+    def h_engagement_report(self, req):
+        model = self._report_model()
+        if model is None:
+            return {"ok": False, "error": "no active engagement"}
         return {"ok": True, "report": model,
                 "markdown": report_mod.to_markdown(model)}
+
+    def h_engagement_deliver(self, req):
+        """POST the engagement report to a URL (gated — it sends the report
+        off-device to the operator's own collector / SIEM / C2)."""
+        model = self._report_model()
+        if model is None:
+            return {"ok": False, "error": "no active engagement"}
+        url = str(req.get("url") or "")
+        if not url.lower().startswith(("http://", "https://")):
+            return {"ok": False, "error": "a http(s) url is required"}
+        if (req.get("format") or "markdown").lower() == "json":
+            body, ctype = json.dumps(model).encode(), "application/json"
+        else:
+            body = report_mod.to_markdown(model).encode()
+            ctype = "text/markdown; charset=utf-8"
+        headers = {"Content-Type": ctype,
+                   "User-Agent": f"pomegranate/{__version__}"}
+        extra = req.get("header")
+        if extra and ":" in str(extra):
+            k, v = str(extra).split(":", 1)
+            headers[k.strip()] = v.strip()
+        rq = urllib.request.Request(url, data=body, headers=headers,
+                                    method="POST")
+        try:
+            with urllib.request.urlopen(rq, timeout=15) as resp:
+                status = getattr(resp, "status", None) or resp.getcode()
+        except urllib.error.HTTPError as ex:
+            status = ex.code
+        except Exception as ex:
+            self.log_event(event="report.deliver", url=url, ok=False,
+                           error=str(ex))
+            return {"ok": False, "error": f"delivery failed: {ex}"}
+        ok = 200 <= status < 300
+        self.log_event(event="report.deliver", url=url, status=status,
+                       bytes=len(body))
+        return {"ok": ok, "status": status, "bytes": len(body),
+                "error": None if ok else f"collector returned HTTP {status}"}
 
     def _scope_edit(self, req, op):
         e = self._store().active()
@@ -408,6 +453,7 @@ class Daemon:
         "engagement.close": h_engagement_close,
         "engagement.log": h_engagement_log,
         "engagement.report": h_engagement_report,
+        "engagement.deliver": h_engagement_deliver,
         "scope.add": h_scope_add,
         "scope.remove": h_scope_remove,
         "scope.check": h_scope_check,

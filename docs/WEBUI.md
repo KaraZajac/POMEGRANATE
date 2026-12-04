@@ -60,7 +60,10 @@ them out on one page:
   Markdown in place, and offers it as a **`.md` download** (named for the
   engagement) or a **copy**: the authorization and scope on the cover, a timeline
   of what was done, a summary, and the captures by content hash. The same report
-  comes from `bin/pomctl report`.
+  comes from `bin/pomctl report`. Once **unlocked**, **Deliver** POSTs it to a
+  collector URL you give (`engagement.deliver`, gated — it sends the report
+  off-device) — the general form of emailing or exfiltrating a report;
+  `bin/pomctl deliver --url …` does the same.
 
 The connection pill shows `live` or `unreachable`; a banner names the reason when
 the core cannot be reached. A second pill shows `read-only` or `unlocked`.

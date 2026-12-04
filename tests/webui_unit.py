@@ -102,6 +102,11 @@ def main():
     wigle_ui = all(s in page for s in ("wigleDownload", '"wigle"', 'id="wigle-dl"'))
     c("the page carries the WiGLE export (fetches wigle, downloads .csv)", wigle_ui)
 
+    # 3h. the report-deliver control (gated POST of the report to a URL)
+    deliver_ui = all(s in page for s in ("deliverReport", '"engagement.deliver"',
+                     'id="deliver-url"', 'id="deliver-btn"'))
+    c("the page carries the report-deliver control (POST to a collector)", deliver_ui)
+
     # 3c. every element id the script looks up exists in the markup (catches a
     #     script/DOM drift -- e.g. a renamed header element -- with no browser)
     looked_up = set(re.findall(r'getElementById\(["\']([^"\']+)["\']\)', page))
@@ -260,6 +265,46 @@ def main():
               and (wig.get("csv") or "").startswith("WigleWifi-1.4")
               and "MAC,SSID,AuthMode" in (wig.get("csv") or ""),
               f"ok={wig.get('ok')} count={wig.get('count')}")
+
+            # 14. engagement.deliver is gated and POSTs the report to the URL the
+            #     operator gives (their collector); a loopback server records it.
+            import http.server as _hs
+            got = {}
+
+            class _Collector(_hs.BaseHTTPRequestHandler):
+                def log_message(self, *a):
+                    pass
+
+                def do_POST(self):
+                    n = int(self.headers.get("Content-Length") or 0)
+                    got["body"] = self.rfile.read(n).decode("utf-8", "replace")
+                    got["ctype"] = self.headers.get("Content-Type")
+                    self.send_response(202)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+
+            csrv = _hs.HTTPServer(("127.0.0.1", 0), _Collector)
+            cport = csrv.server_address[1]
+            threading.Thread(target=csrv.serve_forever, daemon=True).start()
+            try:
+                curl = f"http://127.0.0.1:{cport}/intake"
+                d_no = HTTPClient("127.0.0.1", port).call("engagement.deliver",
+                                                          url=curl)
+                d_ok = HTTPClient("127.0.0.1", port, token=tok).call(
+                    "engagement.deliver", url=curl)
+                d_bad = HTTPClient("127.0.0.1", port, token=tok).call(
+                    "engagement.deliver", url="ftp://nope/x")
+                c("engagement.deliver is gated and POSTs the report to the collector",
+                  d_no.get("ok") is False and d_no.get("auth") is True
+                  and d_ok.get("ok") is True and d_ok.get("status") == 202
+                  and "POMEGRANATE engagement report" in (got.get("body") or "")
+                  and d_bad.get("ok") is False,
+                  f"no_auth={d_no.get('auth')} ok={d_ok.get('ok')} "
+                  f"status={d_ok.get('status')} got={len(got.get('body') or '')}B "
+                  f"bad={d_bad.get('ok')}")
+            finally:
+                csrv.shutdown()
+                csrv.server_close()
         finally:
             srv.shutdown()
             srv.server_close()

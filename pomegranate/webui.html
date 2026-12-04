@@ -262,6 +262,15 @@
     font-family:var(--mono); font-size:12.5px; line-height:1.5; color:var(--text);
     white-space:pre-wrap; word-break:break-word;
   }
+  .report-deliver { display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-top:13px; }
+  .report-deliver input {
+    font:inherit; font-size:12.5px; font-family:var(--mono); color:var(--text);
+    background:var(--bg); border:1px solid var(--border); border-radius:7px;
+    padding:6px 9px; min-width:240px; flex:1;
+  }
+  .report-deliver input:focus { outline:none; border-color:var(--accent-dim); }
+  .report-deliver :disabled { color:var(--faint); cursor:not-allowed; }
+  .report-deliver .hint { color:var(--faint); font-size:12px; }
   footer {
     max-width:1120px; margin:0 auto; padding:0 20px 30px; color:var(--faint);
     font-size:11.5px; display:flex; justify-content:space-between; gap:12px;
@@ -388,6 +397,12 @@
       <span class="hint" id="report-hint">build a client report from the engagement log</span>
     </div>
     <pre class="report-pre" id="report-pre" hidden></pre>
+    <div class="report-deliver">
+      <input id="deliver-url" type="url" autocomplete="off" spellcheck="false"
+             placeholder="https://collector.example/intake">
+      <button class="btn" id="deliver-btn">Deliver</button>
+      <span class="hint" id="deliver-hint">unlock to deliver the report to a URL</span>
+    </div>
   </section>
 </main>
 
@@ -882,10 +897,28 @@ function renderCaptures(r) {
 // download. No token — it is the same data the dashboard already shows.
 function renderReport(r) {
   const eng = (r.engagement || {}).engagement;
+  const locked = !getToken();
   document.getElementById("report-generate").disabled = !eng;
+  document.getElementById("deliver-btn").disabled = locked || !eng;
+  document.getElementById("deliver-url").disabled = locked || !eng;
+  document.getElementById("deliver-hint").textContent =
+    !eng ? "open an engagement to deliver its report"
+    : locked ? "unlock to deliver the report to a URL"
+    : "POST the report to your collector";
   if (!eng && !reportMarkdown)
     document.getElementById("report-hint").textContent =
       "open an engagement to generate its report";
+}
+async function deliverReport(btn) {
+  const url = document.getElementById("deliver-url").value.trim();
+  if (!url) { toast("enter a collector URL", "err"); return; }
+  if (btn) btn.disabled = true;
+  toast("delivering the report…", "pending");
+  const r = await api("engagement.deliver", { url });
+  if (btn) btn.disabled = false;
+  if (r.ok) toast("delivered — HTTP " + r.status + " (" + r.bytes + " bytes)", "ok");
+  else if (r.auth) { toast("unlock required to deliver", "err"); clearToken(); updateLock(); }
+  else toast("deliver: " + (r.error || "failed"), "err");
 }
 async function generateReport(btn) {
   if (btn) btn.disabled = true;
@@ -1035,6 +1068,7 @@ document.getElementById("report-generate").addEventListener("click", function ()
 document.getElementById("report-download").addEventListener("click", downloadReport);
 document.getElementById("report-copy").addEventListener("click", copyReport);
 document.getElementById("wigle-dl").addEventListener("click", function () { wigleDownload(this); });
+document.getElementById("deliver-btn").addEventListener("click", function () { deliverReport(this); });
 setInterval(tickUpdated, 1000);
 updateScopePlaceholder();
 updatePortalPreview();

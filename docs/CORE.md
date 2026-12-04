@@ -62,9 +62,9 @@ correctness property (see [ENGAGEMENT.md](ENGAGEMENT.md)).
   from.
 - **`pomctl`**: `engagement-open` / `engagement` / `engagement-close`, `scope` /
   `scope-add` / `scope-rm` / `scope-check`, `log`, `report` (the Markdown client
-  report, from the open `engagement.report` op), `location` / `set-location`
-  (the device position that geotags the log), and `wigle` (the recon survey as
-  WiGLE CSV).
+  report, from the open `engagement.report` op), `deliver` (POST that report to a
+  collector URL), `location` / `set-location` (the device position that geotags
+  the log), and `wigle` (the recon survey as WiGLE CSV).
 
 ### Increment 3 — the second transport and the token
 
