@@ -11,23 +11,26 @@
 POMEGRANATE is one core service (``pomegranated``) with modules behind it; the
 clients in front only talk to the core's API (docs/ARCHITECTURE.md). This is the
 first of the two clients: a FlipCTL app that reads the core over its Unix socket
-and shows, at a glance, the engagement, recon's live picture, which modules are
-running, and — the point of the blue side — the threats the detectors have
-raised, worst first. It transmits nothing and changes nothing; it is a reader.
+and shows, at a glance, what the operator needs with no laptop. It transmits
+nothing and changes nothing (yet — start/stop controls come next); it is a
+reader.
 
-It is drawn with the ``flipctl`` package FlipCTL's Python Runtime carries (the
-catalogue's "Python Runtime"), so it runs on the device, not on the host:
+Views, navigated with the soft keys:
 
-    ./flipperoneemu run -n dev --linux --net --detach
-    ./flipperoneemu app install apps/panel.fap.py --folder Dev --open
-    # Refresh re-reads the core now; Close leaves; it re-reads every 2 s.
+- **Home** — the overview: the engagement, recon's picture (APs / stations /
+  channel), the running modules, and the blue detectors' threats worst first.
+  ``APs`` and ``Stations`` drill in; ``Refresh`` re-reads now.
+- **Access points** — recon's AP table (SSID, channel, security).
+- **Stations** — recon's station table (who is probing / associated).
 
-The view is split in two so its logic is testable without that runtime:
-``overview_rows()`` is a pure function of the core's replies returning abstract
-row tuples (tests/panel_unit.py checks it with no flipctl and no emulator), and
-``render()`` is the thin map from those tuples onto flipctl's widgets. The
+Drawn with the ``flipctl`` package FlipCTL's Python Runtime carries, so it runs
+on the device, not the host. The view logic is pure (``overview_rows`` /
+``ap_rows`` / ``station_rows`` are functions of the core's replies, returning
+abstract row tuples), so it is host-tested without that runtime
+(tests/panel_unit.py); ``render`` is the thin map onto flipctl's widgets. The
 ``flipctl`` import is guarded so the module imports on the host for the test.
-Standard library only otherwise.
+Labels are kept ASCII — the panel font has no glyph for the likes of a middle
+dot, and raises on one mid-paint. Standard library only otherwise.
 """
 import asyncio
 import json
@@ -49,8 +52,7 @@ _SEV_ORDER = {"high": 3, "medium": 2, "low": 1, "info": 0}
 class Client:
     """a minimal client of pomegranated's Unix-socket API: one request per
     connection, newline-terminated JSON (mirrors pomegranate.api.Client). It
-    never raises — an unreachable core comes back as ``{"ok": False, ...}`` so
-    the panel can say so."""
+    never raises — an unreachable core comes back as ``{"ok": False, ...}``."""
 
     def __init__(self, path=SOCK, timeout=5):
         self.path = path
@@ -80,11 +82,21 @@ class Client:
 
 
 def fetch_all(client):
-    """read the handful of read-only ops the overview needs, in one go"""
+    """read the handful of read-only ops the panel shows, in one go"""
     return {op: client.call(op) for op in _OPS}
 
 
-# --- the view (pure: core replies -> abstract rows) ----------------------
+# --- the views (pure: core replies -> abstract rows) ---------------------
+# Each returns a list of row tuples rendered by render(): ("pair", label, value,
+# dim), ("text", text, dim), ("rule",). Pure, so unit-tested without flipctl.
+
+def _unreachable(replies):
+    status = replies.get("status") or {}
+    if status.get("ok"):
+        return None
+    return [("text", f"pomegranated: {status.get('error') or 'not reachable'}",
+             False)]
+
 
 def _findings(replies):
     """the blue detectors' current findings, worst first: (severity, kind, who)"""
@@ -100,19 +112,14 @@ def _findings(replies):
 
 
 def overview_rows(replies):
-    """the overview as abstract row tuples, rendered by render(). Kinds:
-    ("pair", label, value, dim), ("text", text, dim), ("rule",). Pure, so it is
-    unit-tested without the flipctl runtime."""
-    status = replies.get("status") or {}
-    if not status.get("ok"):
-        return [("text", f"pomegranated: {status.get('error') or 'not reachable'}",
-                 False)]
-
+    """the home overview."""
+    bad = _unreachable(replies)
+    if bad:
+        return bad
     rows = []
     eng = (replies.get("engagement") or {}).get("engagement")
     rows.append(("pair", "Engagement", eng.get("name") if eng else "none (idle)",
                  False))
-
     rec = replies.get("recon") or {}
     rst = rec.get("status") or {}
     if rst.get("scanning"):
@@ -122,14 +129,11 @@ def overview_rows(replies):
         rows.append(("pair", "Channel", str(rst.get("channel") or "-"), True))
     else:
         rows.append(("pair", "Recon", "off", False))
-
     mods = (replies.get("modules") or {}).get("modules") or []
     running = [m.get("name") for m in mods if m.get("running")]
     rows.append(("pair", "Running", ", ".join(running) if running else "none",
                  True))
-
     rows.append(("rule",))
-
     findings = _findings(replies)
     if findings:
         for sev, kind, who in findings[:6]:
@@ -138,6 +142,50 @@ def overview_rows(replies):
             rows.append(("text", f"... and {len(findings) - 6} more", True))
     else:
         rows.append(("text", "No threats detected", True))
+    return rows
+
+
+def ap_rows(replies):
+    """recon's access points, one row each: SSID -> channel + security."""
+    bad = _unreachable(replies)
+    if bad:
+        return bad
+    aps = (replies.get("recon") or {}).get("access_points") or []
+    if not aps:
+        return [("text", "No access points seen", True)]
+    rows = []
+    for a in aps[:13]:
+        ssid = (a.get("ssid") or "<hidden>")[:18]
+        sec = a.get("suite") or a.get("security") or "?"
+        ch = a.get("channel")
+        rows.append(("pair", ssid, f"c{ch if ch is not None else '?'} {sec}",
+                     False))
+    if len(aps) > 13:
+        rows.append(("text", f"... and {len(aps) - 13} more", True))
+    return rows
+
+
+def station_rows(replies):
+    """recon's stations, one row each: MAC -> what it is doing."""
+    bad = _unreachable(replies)
+    if bad:
+        return bad
+    sta = (replies.get("recon") or {}).get("stations") or []
+    if not sta:
+        return [("text", "No stations seen", True)]
+    rows = []
+    for s in sta[:13]:
+        mac = s.get("mac") or "?"
+        if s.get("associated"):
+            note = "-> " + str(s["associated"])[-8:]
+        elif s.get("probes"):
+            n = len(s["probes"])
+            note = f"probes {n}"
+        else:
+            note = ""
+        rows.append(("pair", mac, note, False))
+    if len(sta) > 13:
+        rows.append(("text", f"... and {len(sta) - 13} more", True))
     return rows
 
 
@@ -156,31 +204,51 @@ def render(rows):
 
 
 def main():
+    # One Detail whose rows switch by state["view"] — the single-view shape that
+    # renders reliably, rather than several views and show() (which draws blank).
     client = Client()
-    state = {"rows": [("text", "Reading pomegranated...", True)]}
+    state = {"replies": {"status": {"ok": False, "error": "starting"}},
+             "view": "home",
+             "rows": [("text", "Reading pomegranated...", True)]}
+    views = {"home": overview_rows, "aps": ap_rows, "stations": station_rows}
+
+    def recompute():
+        state["rows"] = views.get(state["view"], overview_rows)(state["replies"])
+
     app = flipctl.Detail(rows=lambda: render(state["rows"]),
-                         buttons=["Close", "", "", "", "Refresh"])
+                         buttons=["Home", "APs", "", "Stations", "Refresh"])
     now = {"flag": False}
 
     @app.on_key
     def _(key):
-        if key is flipctl.Key.RUN:            # Refresh
+        if key is flipctl.Key.VIEW:
+            state["view"] = "aps"
+        elif key is flipctl.Key.EDIT:
+            state["view"] = "stations"
+        elif key is flipctl.Key.RUN:
             now["flag"] = True
-            return True
-        return False
+        elif key in (flipctl.Key.BACK, flipctl.Key.ESCAPE):
+            if state["view"] == "home":
+                return False              # home + Back: let FlipCTL close the app
+            state["view"] = "home"
+        else:
+            return False
+        recompute()
+        app.redraw()
+        return True
 
-    async def loop(redraw):
+    async def loop():
         while True:
-            state["rows"] = overview_rows(await asyncio.to_thread(fetch_all,
-                                                                 client))
-            redraw()
+            state["replies"] = await asyncio.to_thread(fetch_all, client)
+            recompute()
+            app.redraw()
             for _ in range(20):               # ~2 s, or Refresh now
                 if now["flag"]:
                     break
                 await asyncio.sleep(0.1)
             now["flag"] = False
 
-    app.run(loop(app.redraw))
+    app.run(loop())
 
 
 if __name__ == "__main__":

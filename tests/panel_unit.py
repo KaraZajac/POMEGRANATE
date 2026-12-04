@@ -143,6 +143,38 @@ def main():
       any(row[0] == "text" and "more" in row[1] for row in rows),
       f"rows={rows}")
 
+    # --- ap_rows / station_rows (the drill-down views) --------------------
+    reach = {"status": {"ok": True},
+             "recon": {"ok": True,
+                       "access_points": [
+                           {"ssid": "CorpNet", "channel": 6, "suite": "wpa2"},
+                           {"ssid": None, "channel": 36, "security": "open"}],
+                       "stations": [
+                           {"mac": "aa:bb:cc:dd:ee:01",
+                            "associated": "02:00:00:50:4f:4d"},
+                           {"mac": "aa:bb:cc:dd:ee:02",
+                            "probes": ["Home", "Cafe"]}]}}
+    ar = panel.ap_rows(reach)
+    c("ap_rows lists each AP with channel + security (hidden SSID named)",
+      ("pair", "CorpNet", "c6 wpa2", False) in ar and
+      ("pair", "<hidden>", "c36 open", False) in ar, f"ar={ar}")
+    c("ap_rows on an empty survey says so",
+      panel.ap_rows({"status": {"ok": True},
+                     "recon": {"ok": True, "access_points": []}})
+      == [("text", "No access points seen", True)])
+    c("ap_rows on an unreachable core says so",
+      panel.ap_rows({"status": {"ok": False, "error": "x"}})[0][1]
+      .startswith("pomegranated"))
+
+    sr = panel.station_rows(reach)
+    c("station_rows shows association and probe counts",
+      ("pair", "aa:bb:cc:dd:ee:01", "-> 50:4f:4d", False) in sr and
+      ("pair", "aa:bb:cc:dd:ee:02", "probes 2", False) in sr, f"sr={sr}")
+    c("station_rows on an empty survey says so",
+      panel.station_rows({"status": {"ok": True},
+                          "recon": {"ok": True, "stations": []}})
+      == [("text", "No stations seen", True)])
+
     # --- the inline Client (framing against a fake socket) ----------------
     addr = b"\0pompanel-" + str(os.getpid()).encode()
     box, t = fake_server(addr, {"ok": True, "op": "status", "version": "t"})

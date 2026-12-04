@@ -149,8 +149,10 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       and changes nothing. The view (`overview_rows`, pure) and the socket `Client` are
       host-tested (`tests/panel_unit.py`); the thin flipctl rendering runs on the device under
       FlipCTL's Python Runtime (fetched from the catalogue, so the on-device render is not in the
-      hermetic suite). Start/stop controls, captures on-screen, and recon drill-downs are the
-      next increments.)
+      hermetic suite). Increment 2: view navigation — Home / Access points / Stations screens on
+      the soft keys (ap_rows/station_rows host-tested; one Detail whose rows switch on a view
+      state, since several views + show() drew blank), confirmed rendering and navigating on the
+      device. Start/stop controls and captures on-screen are the next increments.)
 - ☐ Web UI served by the core: the deep work (scope editing, portal design, captures, report).
 - ☐ Report generation from the engagement log.
 

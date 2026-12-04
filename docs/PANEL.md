@@ -10,16 +10,20 @@ nothing.
 
 ## What it shows
 
-One overview screen, refreshed every couple of seconds (or at once, on Refresh):
+Three screens, on the soft keys (**View** → access points, **Edit** → stations,
+**Back** → home / close, **Refresh** → re-read now), refreshed every couple of
+seconds:
 
-- **Engagement** — the open engagement's name, or `none (idle)`.
-- **Recon** — `N APs · M stations` and the channel while the survey is scanning,
-  or `off`.
-- **Running** — the modules that are active.
-- **Threats** — the blue detectors' findings, worst first: an evil-twin / rogue
-  AP (`apwatch`, see [BLUE.md](BLUE.md)) or a deauth flood (`deauthwatch`), each
-  with its severity. This is the point of the blue side on the device — the
-  alerts on the screen. `No threats detected` when the air is clean.
+- **Home** — the overview: the **engagement** (its name, or `none (idle)`),
+  **recon** (`N APs, M stations` and the channel while scanning, or `off`), the
+  **running** modules, and the blue detectors' **threats**, worst first — an
+  evil-twin / rogue AP (`apwatch`, see [BLUE.md](BLUE.md)) or a deauth flood
+  (`deauthwatch`), each with its severity. This is the point of the blue side on
+  the device: the alerts on the screen. `No threats detected` when the air is
+  clean.
+- **Access points** — recon's AP table: each SSID with its channel and security.
+- **Stations** — recon's station table: each MAC with what it is probing or
+  associated to.
 
 ## How it is built
 
@@ -84,8 +88,8 @@ app, give the runtime ~30 s to start, bring it to the front, and
 
 ## Next
 
-- **Interaction**: start / stop a module and drill into recon's list from the
-  panel (state-changing, so scope- and confirm-gated).
+- **Start / stop** a module from the panel (state-changing, so scope- and
+  confirm-gated).
 - **Captures**: the handshake / PMKID / portal / eviltwin captures on the screen.
 - The **web UI** (the second client) for the deep work — scope editing, portal
   design, and report generation from the engagement log.
