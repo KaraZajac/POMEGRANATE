@@ -36,6 +36,7 @@ from . import pool as pool_mod
 from . import report as report_mod
 from . import wigle as wigle_mod
 from . import apwatch as _apwatch        # noqa: F401 (registers the module)
+from . import blescan as _blescan        # noqa: F401 (registers the module)
 from . import capture as _capture        # noqa: F401 (registers the module)
 from . import deauth as _deauth          # noqa: F401 (registers the module)
 from . import deauthwatch as _deauthwatch  # noqa: F401 (registers the module)
@@ -151,6 +152,12 @@ class Daemon:
         r = self._modules.get("recon")
         sta = (r.picture().get("stations") if r else None) or []
         return {"ok": True, "pool": pool_mod.probe_pool(sta)}
+
+    def h_ble(self, req):
+        """the BLE devices seen (open; empty until a live scan on BT hardware)"""
+        b = self._modules.get("blescan")
+        return {"ok": True, "status": b.status() if b else {},
+                "devices": b.devices() if b else []}
 
     # --- modules (recon is the first) ----------------------------------
 
@@ -555,6 +562,7 @@ class Daemon:
         "set-location": h_set_location,
         "wigle": h_wigle,
         "pool": h_pool,
+        "ble": h_ble,
         "plugins": h_plugins,
         "modules": h_modules,
         "module.status": h_module_status,
@@ -595,7 +603,7 @@ class Daemon:
     # else — role and engagement changes, and the token itself — is gated, so
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "location",
-                          "wigle", "pool", "plugins", "interfaces",
+                          "wigle", "pool", "ble", "plugins", "interfaces",
                           "modules", "module.status", "recon", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",

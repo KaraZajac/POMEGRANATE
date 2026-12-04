@@ -122,6 +122,14 @@ def _print(cmd, resp):
         for e in pl:
             clients = f"   [{', '.join(e['clients'])}]" if e.get("clients") else ""
             print(f"  {e['count']:>3}  {e['ssid']}{clients}")
+    elif cmd == "ble":
+        st = resp.get("status") or {}
+        avail = "" if st.get("available") else " (no BT adapter in this image)"
+        print(f"ble: {st.get('devices', 0)} devices{avail}")
+        for dv in resp.get("devices", []):
+            rssi = f"  {dv['rssi']} dBm" if dv.get("rssi") is not None else ""
+            mfg = f"  mfg {dv['mfg']['company']:#06x}" if dv.get("mfg") else ""
+            print(f"  {dv['addr']}  {dv.get('name') or '?'}{rssi}{mfg}")
     elif cmd == "plugins":
         print(f"plugins dir: {resp.get('dir')}")
         for p in resp.get("loaded", []):
@@ -375,6 +383,8 @@ def _request(args):
         return "wigle", {}
     if c == "pool":
         return "pool", {}
+    if c == "ble":
+        return "ble", {}
     if c == "plugins":
         return "plugins", {}
     if c == "modules":
@@ -470,6 +480,7 @@ def _build_parser():
     sub.add_parser("wigle", help="export the recon survey as WiGLE CSV")
     sub.add_parser("modules", help="the modules and what each is")
     sub.add_parser("pool", help="the probe/SSID pool (networks clients want)")
+    sub.add_parser("ble", help="the BLE devices seen (Bluetooth recon)")
     sub.add_parser("plugins", help="the drop-in modules loaded at startup")
     sub.add_parser("recon", help="the live recon picture (APs and stations)")
     sub.add_parser("capture", help="captured handshakes and PMKIDs (hashcat 22000)")

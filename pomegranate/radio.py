@@ -229,3 +229,12 @@ def enterprise_ap_available():
     twin's credential engine (eap.py) is ready; standing the server waits on
     this."""
     return _tool("hostapd") is not None
+
+
+def bt_available():
+    """is a Bluetooth adapter present? (an HCI device under /sys/class/bluetooth).
+    The emulator image carries none, so a BLE scan gates honestly on this."""
+    try:
+        return bool(os.listdir("/sys/class/bluetooth"))
+    except OSError:
+        return False
