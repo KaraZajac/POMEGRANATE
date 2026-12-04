@@ -154,7 +154,12 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       state, since several views + show() drew blank), confirmed rendering and navigating on the
       device. Increment 3: a Modules screen that starts/stops a module from the panel
       (toggle_module -> module.start/stop over the trusted Unix socket; the core's transmit gate
-      still decides), confirmed on-device. Captures on-screen is the next increment.)
+      still decides), confirmed on-device. Increment 4: the Captures screen (handshakes/PMKIDs,
+      portal logins, EAP creds via the capture/portal/eviltwin ops — by hash, never plaintext),
+      and the nav became a cycle (Next steps through the five screens) to fit it; confirmed
+      on-device incl. a staged portal login shown as `login alice`. **M6 panel bullet 1 is now
+      functionally complete** (overview + recon drill-downs + start/stop + captures). Web UI
+      (bullet 2) + report generation (bullet 3) remain.)
 - ☐ Web UI served by the core: the deep work (scope editing, portal design, captures, report).
 - ☐ Report generation from the engagement log.
 

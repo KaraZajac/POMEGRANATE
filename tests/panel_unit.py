@@ -211,6 +211,24 @@ def main():
     c("toggle_module reports a refused start",
       "out of scope" in panel.toggle_module(fc3, modreply, 1))
 
+    # --- capture_rows (the evidence screen) ------------------------------
+    caps = {"status": {"ok": True},
+            "capture": {"ok": True, "captures": [
+                {"kind": "handshake", "essid": "CorpNet",
+                 "hash": "abc123def456"}]},
+            "portal": {"ok": True, "captures": [
+                {"username": "alice", "hash": "deadbeef0000"}]},
+            "eviltwin": {"ok": True, "captures": [
+                {"username": "bob", "essid": "Corp-EAP", "hash": "feed"}]}}
+    cr = panel.capture_rows(caps)
+    c("capture_rows aggregates handshakes, portal logins and EAP creds",
+      ("pair", "handshake CorpNet", "abc123de", False) in cr and
+      ("pair", "login alice", "deadbeef", False) in cr and
+      ("pair", "eap bob", "Corp-EAP", False) in cr, f"cr={cr}")
+    c("capture_rows on nothing says so",
+      panel.capture_rows({"status": {"ok": True}})
+      == [("text", "No captures yet", True)])
+
     # --- the inline Client (framing against a fake socket) ----------------
     addr = b"\0pompanel-" + str(os.getpid()).encode()
     box, t = fake_server(addr, {"ok": True, "op": "status", "version": "t"})

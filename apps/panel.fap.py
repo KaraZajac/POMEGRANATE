@@ -15,26 +15,31 @@ and shows, at a glance, what the operator needs with no laptop. It transmits
 nothing itself; it reads the core and can start or stop a module through it (the
 core's transmit gate still decides).
 
-Views, navigated with the soft keys:
+Five screens. **Next** (View) cycles through them, **Back** returns home (and
+closes the app from home), **Refresh** re-reads now:
 
 - **Home** — the overview: the engagement, recon's picture (APs / stations /
   channel), the running modules, and the blue detectors' threats worst first.
-  ``APs`` / ``Stations`` drill in, ``Mods`` opens the modules; ``Refresh``
-  re-reads now.
 - **Access points** — recon's AP table (SSID, channel, security).
 - **Stations** — recon's station table (who is probing / associated).
-- **Modules** — every module with its running state; a cursor picks one and
-  Toggle starts or stops it (the core's transmit gate still decides).
+- **Modules** — every module with its running state; **Cur** picks one and
+  **Tog** starts or stops it (the core's gate still decides; a refusal shows at
+  the top).
+- **Captures** — the evidence: handshakes / PMKIDs, captive-portal logins, and
+  enterprise (EAP) credentials — each by what it is and a short hash, never the
+  plaintext.
 
 Drawn with the ``flipctl`` package FlipCTL's Python Runtime carries, so it runs
 on the device, not the host. The view logic is pure (``overview_rows`` /
-``ap_rows`` / ``station_rows`` / ``modules_rows`` are functions of the core's
-replies returning abstract row tuples, and ``toggle_module`` is the one write),
-so it is host-tested without that runtime
+``ap_rows`` / ``station_rows`` / ``modules_rows`` / ``capture_rows`` are
+functions of the core's replies returning abstract row tuples, and
+``toggle_module`` is the one write), so it is host-tested without that runtime
 (tests/panel_unit.py); ``render`` is the thin map onto flipctl's widgets. The
 ``flipctl`` import is guarded so the module imports on the host for the test.
 Labels are kept ASCII — the panel font has no glyph for the likes of a middle
-dot, and raises on one mid-paint. Standard library only otherwise.
+dot, and raises on one mid-paint. It is one ``Detail`` whose rows switch by a
+``view`` state, since several views + ``show()`` draw blank on the device.
+Standard library only otherwise.
 """
 import asyncio
 import json
@@ -47,7 +52,8 @@ except ImportError:                     # on the host (the unit test): no runtim
     flipctl = None
 
 SOCK = os.environ.get("POMEGRANATE_SOCK", "/run/pomegranate/api.sock")
-_OPS = ("status", "engagement", "modules", "recon", "apwatch", "deauthwatch")
+_OPS = ("status", "engagement", "modules", "recon", "apwatch", "deauthwatch",
+        "capture", "portal", "eviltwin")
 _SEV_ORDER = {"high": 3, "medium": 2, "low": 1, "info": 0}
 
 
@@ -86,13 +92,13 @@ class Client:
 
 
 def fetch_all(client):
-    """read the handful of read-only ops the panel shows, in one go"""
+    """read the read-only ops the panel shows, in one go"""
     return {op: client.call(op) for op in _OPS}
 
 
 # --- the views (pure: core replies -> abstract rows) ---------------------
-# Each returns a list of row tuples rendered by render(): ("pair", label, value,
-# dim), ("text", text, dim), ("rule",). Pure, so unit-tested without flipctl.
+# Each returns row tuples rendered by render(): ("pair", label, value, dim),
+# ("text", text, dim), ("rule",). Pure, so unit-tested without flipctl.
 
 def _unreachable(replies):
     status = replies.get("status") or {}
@@ -183,8 +189,7 @@ def station_rows(replies):
         if s.get("associated"):
             note = "-> " + str(s["associated"])[-8:]
         elif s.get("probes"):
-            n = len(s["probes"])
-            note = f"probes {n}"
+            note = f"probes {len(s['probes'])}"
         else:
             note = ""
         rows.append(("pair", mac, note, False))
@@ -194,7 +199,8 @@ def station_rows(replies):
 
 
 def modules_rows(replies, sel, note=None):
-    """the modules with a cursor on @sel; @note is the last action's feedback."""
+    """the modules with a cursor on @sel; @note (the last action's feedback) is
+    shown at the top so it is not scrolled off below the list."""
     bad = _unreachable(replies)
     if bad:
         return bad
@@ -203,13 +209,35 @@ def modules_rows(replies, sel, note=None):
         return [("text", "No modules", True)]
     sel = sel % len(mods)
     rows = []
+    if note:
+        rows.append(("text", note, False))
+        rows.append(("rule",))
     for i, m in enumerate(mods):
         mark = ">" if i == sel else " "
         rows.append(("pair", f"{mark} {m.get('name', '?')}",
                      "running" if m.get("running") else "stopped", i != sel))
-    if note:
-        rows.append(("rule",))
-        rows.append(("text", note, False))
+    return rows
+
+
+def capture_rows(replies):
+    """the evidence across the red modules: handshakes / PMKIDs (capture),
+    captive-portal logins (portal), and enterprise EAP credentials (eviltwin) —
+    each by what it is and a short hash, never the plaintext."""
+    bad = _unreachable(replies)
+    if bad:
+        return bad
+    rows = []
+    for c in (replies.get("capture") or {}).get("captures") or []:
+        what = f"{c.get('kind', '?')} {c.get('essid') or c.get('ap') or '?'}"
+        rows.append(("pair", what[:20], (c.get("hash") or "")[:8], False))
+    for c in (replies.get("portal") or {}).get("captures") or []:
+        rows.append(("pair", f"login {c.get('username') or '?'}"[:20],
+                     (c.get("hash") or "")[:8], False))
+    for c in (replies.get("eviltwin") or {}).get("captures") or []:
+        rows.append(("pair", f"eap {c.get('username') or '?'}"[:20],
+                     (c.get("essid") or "")[:12], False))
+    if not rows:
+        return [("text", "No captures yet", True)]
     return rows
 
 
@@ -244,6 +272,10 @@ def render(rows):
     return out
 
 
+# the screens, in the order Next cycles through them
+SCREENS = ("home", "aps", "stations", "modules", "captures")
+
+
 def main():
     # One Detail whose rows switch by state["view"] — the single-view shape that
     # renders reliably, rather than several views and show() (which draws blank).
@@ -251,73 +283,45 @@ def main():
     state = {"replies": {"status": {"ok": False, "error": "starting"}},
              "view": "home", "sel": 0, "note": None,
              "rows": [("text", "Reading pomegranated...", True)]}
-    buttons = {
-        "home": ["Close", "APs", "Mods", "Stns", "Refresh"],
-        "aps": ["Home", "Stns", "Mods", "", "Refresh"],
-        "stations": ["Home", "APs", "Mods", "", "Refresh"],
-        "modules": ["Home", "Next", "Toggle", "", "Refresh"]}
 
     def nmods():
         return len((state["replies"].get("modules") or {}).get("modules") or [])
 
     def recompute():
-        v = state["view"]
-        if v == "aps":
-            state["rows"] = ap_rows(state["replies"])
-        elif v == "stations":
-            state["rows"] = station_rows(state["replies"])
-        elif v == "modules":
-            state["rows"] = modules_rows(state["replies"], state["sel"],
-                                         state["note"])
-        else:
-            state["rows"] = overview_rows(state["replies"])
+        v, r = state["view"], state["replies"]
+        state["rows"] = {
+            "aps": lambda: ap_rows(r),
+            "stations": lambda: station_rows(r),
+            "modules": lambda: modules_rows(r, state["sel"], state["note"]),
+            "captures": lambda: capture_rows(r),
+        }.get(v, lambda: overview_rows(r))()
 
     app = flipctl.Detail(rows=lambda: render(state["rows"]),
-                         buttons=buttons["home"])
+                         buttons=["Back", "Next", "Tog", "Cur", "Refresh"])
     now = {"flag": False}
-
-    def goto(view):
-        state["view"], state["note"] = view, None
-        try:                              # per-view soft-key labels, if settable
-            app.buttons = buttons.get(view, buttons["home"])
-        except Exception:
-            pass
-        recompute()
-        app.redraw()
 
     @app.on_key
     def _(key):
         v = state["view"]
-        if key is flipctl.Key.RUN:        # Refresh (any view)
+        if key is flipctl.Key.RUN:                # Refresh (any view)
             now["flag"] = True
             return True
         if key in (flipctl.Key.BACK, flipctl.Key.ESCAPE):
             if v == "home":
-                return False              # home + Back: let FlipCTL close the app
-            goto("home")
-            return True
-        if v == "modules":
-            if key is flipctl.Key.VIEW:           # Next module
-                state["sel"] = (state["sel"] + 1) % max(1, nmods())
-                state["note"] = None
-            elif key is flipctl.Key.OK:           # Toggle start / stop
-                state["note"] = toggle_module(client, state["replies"],
-                                              state["sel"])
-            else:
-                return False
-            recompute()
-            app.redraw()
-            return True
-        # home / aps / stations
-        if key is flipctl.Key.OK:
-            state["sel"] = 0
-            goto("modules")
-        elif key is flipctl.Key.VIEW:
-            goto("stations" if v == "aps" else "aps")
-        elif key is flipctl.Key.EDIT:
-            goto("stations")
+                return False                      # home + Back: FlipCTL closes it
+            state["view"], state["note"] = "home", None
+        elif key is flipctl.Key.VIEW:             # Next: cycle the screens
+            state["view"] = SCREENS[(SCREENS.index(v) + 1) % len(SCREENS)]
+            state["sel"], state["note"] = 0, None
+        elif v == "modules" and key is flipctl.Key.EDIT:   # Cur: next module
+            state["sel"] = (state["sel"] + 1) % max(1, nmods())
+            state["note"] = None
+        elif v == "modules" and key is flipctl.Key.OK:     # Tog: start / stop
+            state["note"] = toggle_module(client, state["replies"], state["sel"])
         else:
             return False
+        recompute()
+        app.redraw()
         return True
 
     async def loop():
@@ -325,7 +329,7 @@ def main():
             state["replies"] = await asyncio.to_thread(fetch_all, client)
             recompute()
             app.redraw()
-            for _ in range(20):               # ~2 s, or Refresh now
+            for _ in range(20):                   # ~2 s, or Refresh now
                 if now["flag"]:
                     break
                 await asyncio.sleep(0.1)
