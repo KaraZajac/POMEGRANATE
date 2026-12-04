@@ -189,7 +189,17 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       kind-aware entry hint and a fail-closed note when the allow-list is empty.
       Host-tested (the gated scope write round-trips over HTTP and the open read
       path + `scope.check` reflect it) and the add/remove flow confirmed in a
-      headless browser. Portal design and the report follow.)
+      headless browser. Portal design and the report follow. Increment 4: portal
+      design -- edit the sign-in page the captive/evil portal serves. Its title
+      and message (the only parts `portal.configure` templates; `portal.py` now
+      also reports the message in its status) are editable with a LIVE PREVIEW of
+      the served page beside the form, saved through the gated `module.configure`;
+      the core keeps configure to a stopped portal, so Save is disabled while it
+      runs. Same static-markup discipline as the scope add row (inputs populated
+      once, not per poll; Revert re-reads). Host-tested (module.configure is
+      token-gated over HTTP and the open `portal` op reflects the saved
+      title/message) and the edit->preview->save flow confirmed in a headless
+      browser. **Only report generation (bullet 3) now remains of the web UI.**)
 - ☐ Report generation from the engagement log.
 
 ## M7: The wired side ☐

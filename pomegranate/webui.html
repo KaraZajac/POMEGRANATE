@@ -4,8 +4,9 @@
      its HTTP transport (management interface only). A self-contained page (no
      external resources, for an offline device): it is a client of POST /api,
      exactly as the panel app is a client of the Unix socket. It is the live
-     dashboard plus the token-gated controls: start / stop a module and edit the
-     engagement's scope. Portal design and report generation follow. -->
+     dashboard plus the token-gated controls: start / stop a module, edit the
+     engagement's scope and design the portal sign-in page. Report generation
+     follows. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -211,6 +212,37 @@
   .scope-add :disabled { color:var(--faint); cursor:not-allowed; }
   .scope-add .hint { color:var(--faint); font-size:12px; }
   .scope-note { margin-top:12px; font-size:12.5px; color:var(--medium); }
+  /* portal page editor: a form on the left, a live preview of the served page */
+  .portal-form label { display:block; font-size:11px; color:var(--faint);
+    text-transform:uppercase; letter-spacing:.06em; margin-bottom:13px; }
+  .portal-form input, .portal-form textarea {
+    display:block; width:100%; box-sizing:border-box; margin-top:5px;
+    font:inherit; font-size:13px; color:var(--text); background:var(--bg);
+    border:1px solid var(--border); border-radius:8px; padding:8px 10px;
+  }
+  .portal-form textarea { resize:vertical; min-height:62px; font-family:var(--sans); }
+  .portal-form input:focus, .portal-form textarea:focus {
+    outline:none; border-color:var(--accent-dim);
+  }
+  .portal-form :disabled { color:var(--faint); cursor:not-allowed; }
+  .portal-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .portal-actions .hint { color:var(--faint); font-size:12px; }
+  .portal-note { margin-top:10px; font-size:12.5px; color:var(--medium); }
+  .preview-label { font-size:11px; color:var(--faint); text-transform:uppercase;
+    letter-spacing:.06em; margin-bottom:8px; }
+  /* the preview resembles the light sign-in page a landed client is served */
+  .signin-card {
+    background:#fff; color:#1a1a1a; border-radius:12px; padding:22px 20px;
+    box-shadow:0 6px 24px rgba(0,0,0,.35); max-width:320px;
+  }
+  .signin-card h3 { font-size:18px; margin:0 0 6px; font-weight:650; word-break:break-word; }
+  .signin-card p { margin:0 0 16px; font-size:13.5px; color:#555; word-break:break-word; }
+  .signin-card label { display:block; font-size:12px; color:#333; margin-bottom:12px; }
+  .signin-card input { width:100%; box-sizing:border-box; margin-top:4px;
+    padding:9px 10px; border:1px solid #ccc; border-radius:8px; font-size:14px;
+    background:#fff; color:#1a1a1a; }
+  .signin-btn { width:100%; padding:10px; border:0; border-radius:8px;
+    background:#c0392b; color:#fff; font-size:14px; cursor:default; }
   footer {
     max-width:1120px; margin:0 auto; padding:0 20px 30px; color:var(--faint);
     font-size:11.5px; display:flex; justify-content:space-between; gap:12px;
@@ -278,6 +310,36 @@
     </div>
   </section>
 
+  <section class="block">
+    <h2>Portal page</h2>
+    <div class="two-col" id="portal-edit">
+      <div class="portal-form">
+        <label>Title
+          <input id="portal-title" autocomplete="off" spellcheck="false"
+                 placeholder="Wi-Fi Login"></label>
+        <label>Message
+          <textarea id="portal-message" rows="3" spellcheck="false"
+                    placeholder="Sign in to connect to the internet."></textarea></label>
+        <div class="portal-actions">
+          <button class="btn" id="portal-save">Save</button>
+          <button class="btn" id="portal-revert">Revert</button>
+          <span class="hint" id="portal-hint">unlock to edit the portal page</span>
+        </div>
+        <div class="portal-note" id="portal-note"></div>
+      </div>
+      <div class="portal-preview">
+        <div class="preview-label">Preview &mdash; what a landed client sees</div>
+        <div class="signin-card">
+          <h3 id="pv-title">Wi-Fi Login</h3>
+          <p id="pv-message">Sign in to connect to the internet.</p>
+          <label>Username or email<input disabled></label>
+          <label>Password<input type="password" disabled></label>
+          <button class="signin-btn" disabled>Connect</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="block two-col">
     <div>
       <h2>Access points <span class="count" id="ap-count"></span></h2>
@@ -306,8 +368,9 @@
 "use strict";
 // The web UI is a client of the core's HTTP API, like the panel is of the
 // socket. Monitoring reads the open (no-token) ops; the token-gated writes are
-// start / stop a module and editing the engagement's scope. All air-sourced
-// strings (SSIDs, probes, device names) are written with textContent, not HTML.
+// start / stop a module, editing the engagement's scope, and designing the
+// portal sign-in page. All air-sourced strings (SSIDs, probes, device names)
+// and operator-authored text are written with textContent, never innerHTML.
 
 const OPS = ["status","engagement","modules","recon","apwatch","deauthwatch",
              "capture","portal","eviltwin"];
@@ -323,6 +386,10 @@ const KIND_HINT = {
   channel:"channel or band:, e.g. 36 or band:5",
 };
 let lastUpdate = 0;
+// the portal editor's inputs are populated once from the portal status (so the
+// poll never wipes a half-typed edit); portalBaseline backs Revert.
+let portalReady = false;
+let portalBaseline = { title:"", message:"" };
 
 // The token is per-viewer: it lives in this tab's sessionStorage only, is never
 // sent to the core except as the Bearer header, and is never written into the
@@ -634,6 +701,69 @@ async function scopeControl(verb, list, kind, value, btn) {
   refreshAll();
 }
 
+// --- portal page editor (title + message; saved via module.configure) -----
+// Like the scope add row, the fields are static markup: the poll must not wipe
+// what is being typed, so the inputs are populated once from the portal status
+// and thereafter owned by the operator (Revert re-reads the saved values). Only
+// title + message are editable (the rest of the sign-in page is fixed); both go
+// in as text, and the preview mirrors the page portal.py serves. The core keeps
+// configure to a stopped portal, so Save is disabled while it is running.
+function updatePortalPreview() {
+  document.getElementById("pv-title").textContent =
+    document.getElementById("portal-title").value || "Wi-Fi Login";
+  document.getElementById("pv-message").textContent =
+    document.getElementById("portal-message").value
+    || "Sign in to connect to the internet.";
+}
+function updatePortalForm(locked, running, available) {
+  const editable = available && !locked;
+  const title = document.getElementById("portal-title");
+  const message = document.getElementById("portal-message");
+  title.disabled = message.disabled = !editable;
+  document.getElementById("portal-revert").disabled = !editable;
+  document.getElementById("portal-save").disabled = !editable || running;
+  const hint = document.getElementById("portal-hint");
+  const note = document.getElementById("portal-note");
+  if (!available) { hint.textContent = ""; note.textContent = "portal unavailable."; return; }
+  hint.textContent = locked ? "unlock to edit the portal page"
+    : "served to the next client that lands on the portal";
+  note.textContent = (!locked && running)
+    ? "The portal is running — stop it to save changes (it configures before it starts)."
+    : "";
+}
+function renderPortal(r) {
+  const pr = r.portal || {};
+  const st = pr.ok === false ? null : (pr.status || null);
+  const locked = !getToken();
+  if (!st) { updatePortalForm(locked, false, false); return; }
+  portalBaseline = { title: st.title || "", message: st.message || "" };
+  if (!portalReady) {
+    document.getElementById("portal-title").value = portalBaseline.title;
+    document.getElementById("portal-message").value = portalBaseline.message;
+    updatePortalPreview();
+    portalReady = true;
+  }
+  updatePortalForm(locked, !!st.running, true);
+}
+function revertPortal() {
+  document.getElementById("portal-title").value = portalBaseline.title || "";
+  document.getElementById("portal-message").value = portalBaseline.message || "";
+  updatePortalPreview();
+  toast("reverted to the saved page", "ok");
+}
+async function savePortal(btn) {
+  const title = document.getElementById("portal-title").value;
+  const message = document.getElementById("portal-message").value;
+  if (btn) btn.disabled = true;
+  toast("saving the portal page…", "pending");
+  const r = await api("module.configure", { name:"portal", title, message });
+  if (r.ok) { toast("portal page saved", "ok"); portalBaseline = { title, message }; }
+  else if (r.auth) { toast("unlock required to edit the portal", "err");
+    clearToken(); updateLock(); }
+  else toast("portal: " + (r.error || "refused"), "err");
+  refreshAll();
+}
+
 // --- recon tables ---------------------------------------------------------
 function renderAPs(r) {
   const host = document.getElementById("aps"); clear(host);
@@ -715,6 +845,7 @@ function render(r) {
   renderThreats(r);
   renderModules(r);
   renderScope(r);
+  renderPortal(r);
   renderAPs(r);
   renderStations(r);
   renderCaptures(r);
@@ -790,8 +921,13 @@ document.getElementById("scope-kind").addEventListener("change", updateScopePlac
 document.getElementById("scope-value").addEventListener("keydown", (e) => {
   if (e.key === "Enter") scopeAdd();
 });
+document.getElementById("portal-save").addEventListener("click", function () { savePortal(this); });
+document.getElementById("portal-revert").addEventListener("click", revertPortal);
+document.getElementById("portal-title").addEventListener("input", updatePortalPreview);
+document.getElementById("portal-message").addEventListener("input", updatePortalPreview);
 setInterval(tickUpdated, 1000);
 updateScopePlaceholder();
+updatePortalPreview();
 updateLock();
 loop();
 </script>

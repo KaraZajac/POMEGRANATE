@@ -190,14 +190,16 @@ detectors' threats worst-first, every module's side and state, recon's full
 access-point and station tables, and the captures by content hash — polled live
 and rendered XSS-safe. Being plain HTTP, it is fully host-tested end to end over a
 loopback core, no emulator, with the rendering confirmed in a browser. It can now
-also **start and stop any module** and **edit the engagement's scope** from the
-browser: a per-tab unlock takes the first-run token (from `pomctl token`, kept in
-the tab and sent as a bearer, never written back into the page); each module row
-gets a Start/Stop button (the core's transmit gate still decides — a refusal just
-toasts), and the scope's allow/deny lists (by `ssid` / `bssid` / `client` / `net`
-/ `channel`) are shown as removable chips with an add row, edited through the gated
-`scope.add` / `scope.remove`. Portal design and report generation follow, reusing
-that unlock. See [docs/WEBUI.md](docs/WEBUI.md).
+also **start and stop any module**, **edit the engagement's scope**, and **design
+the captive / evil portal's sign-in page** from the browser: a per-tab unlock takes
+the first-run token (from `pomctl token`, kept in the tab and sent as a bearer,
+never written back into the page); each module row gets a Start/Stop button (the
+core's transmit gate still decides — a refusal just toasts), the scope's allow/deny
+lists (by `ssid` / `bssid` / `client` / `net` / `channel`) are removable chips with
+an add row (`scope.add` / `scope.remove`), and the portal page's title and message
+are edited with a live preview of what a landed client sees, saved through
+`module.configure`. Report generation follows, reusing that unlock. See
+[docs/WEBUI.md](docs/WEBUI.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

@@ -37,6 +37,13 @@ them out on one page:
   the gated `scope.add` / `scope.remove`. **Deny wins and an empty allow-list is
   in scope of nothing** — the page says so in place when the allow-list is empty,
   the state in which no module may transmit.
+- **Portal page** — the sign-in page the captive / evil portal serves. Its
+  **title** and **message** (the pretext a landed client reads) are editable, with
+  a **live preview** of the page the client is served beside the form. Once
+  **unlocked**, Save writes them through the gated `module.configure`; the core
+  keeps `configure` to a stopped portal, so Save is disabled while the portal is
+  running and the page says to stop it first. Revert re-reads the saved page. The
+  text goes in as text — a title can't script the dashboard.
 - **Access points** and **Stations** — recon's full tables: each AP's SSID,
   BSSID, channel, band, security suite (with a `downgrade` badge on a WPA2/WPA3
   transition network) and signal; each station's MAC, leaked device name, what
@@ -52,9 +59,8 @@ the core cannot be reached. A second pill shows `read-only` or `unlocked`.
 ## Unlocking (the token)
 
 Monitoring needs no token — the dashboard reads the open ops. The controls that
-change state (start/stop and scope editing; the portal editor later) carry the
-first-run token, so
-the page has an **Unlock** button: it reveals a field, you paste the token, and
+change state (start/stop, scope editing and the portal page) carry the first-run
+token, so the page has an **Unlock** button: it reveals a field, you paste the token, and
 the page verifies it against the gated `token` op before enabling the controls.
 Get the token on the device with:
 
@@ -80,8 +86,8 @@ only the **open** ops, so it needs no token to monitor. All air-sourced strings
 (SSIDs, probe lists, device names) are written with `textContent`, never as
 markup — a hostile SSID cannot script the page.
 
-The start/stop controls and the scope editor carry the token (above); the portal
-editor that follows reuses the same unlock. `api(op, args)` adds the `Authorization: Bearer`
+The start/stop controls, the scope editor and the portal page editor carry the
+token (above), all on the one unlock. `api(op, args)` adds the `Authorization: Bearer`
 header whenever a token is held, so one code path serves both the open polls and
 the gated writes — the core enforces which ops require it.
 
@@ -116,23 +122,27 @@ python3 tests/webui_unit.py   # the core serves the page as text/html; it is
                               # token-gated over HTTP and round-trips; and the
                               # scope editor's scope.add/remove is token-gated,
                               # round-trips, and the open read path + scope.check
-                              # reflect it
+                              # reflect it; and the portal editor's module.configure
+                              # is token-gated and the open portal op reflects the
+                              # saved title/message
 ```
 
 Being plain HTTP, the web UI is **fully host-testable** — no FlipCTL runtime and
 no emulator. The unit test proves the serving, the entire read-only data path, and
-the gated write paths — start/stop and the scope editor — against a real core over
-a loopback listener. The page's **rendering and interaction** are confirmed in a
-headless browser (driven over the DevTools Protocol) against a core seeded with a
-representative picture (an open-twin, a deauth flood, five APs, three stations,
-captures, and a populated scope) and the token gate: the unlock → verify flow runs,
-a module flips state, and a scope entry is added through the form and removed by its
-chip — each with its toast, and the browser console clean. The data and the calls
-that drive it are the same shapes the unit test checks against the live core.
+the gated write paths — start/stop, the scope editor and the portal page editor —
+against a real core over a loopback listener. The page's **rendering and
+interaction** are confirmed in a headless browser (driven over the DevTools
+Protocol) against a core seeded with a representative picture (an open-twin, a
+deauth flood, five APs, three stations, captures, a populated scope, and the portal
+page) and the token gate: the unlock → verify flow runs, a module flips state, a
+scope entry is added through the form and removed by its chip, and the portal
+title/message is edited (the preview tracking the inputs) and saved — each with its
+toast, and the browser console clean. The data and the calls that drive it are the
+same shapes the unit test checks against the live core.
 
 ## Next
 
-- **Portal design** — edit the sign-in page the captive / evil portal serves
-  (the next user of the unlock above).
 - **Report generation** — build a client report from the engagement log
-  (`docs/ENGAGEMENT.md`).
+  (`docs/ENGAGEMENT.md`): the last of the web UI's work (M6 bullet 3).
+- **Richer portal templating** — beyond the title and message, selectable
+  field sets and theming for the sign-in page (a `portal.py` increment).

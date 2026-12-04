@@ -11,9 +11,10 @@ the right content type; the page is self-contained (no external resource fetches
 for an offline device) and references the API and the read-only ops it polls; the
 read-only page never embeds the first-run token; ``GET /health`` is still JSON;
 the whole read-only data path the page reads answers over HTTP with no token;
-and the token-gated write paths the page drives — start/stop a module and the
-scope editor (scope.add / scope.remove) — are refused without the token and
-round-trip with it. Standard library only; well under a second.
+and the token-gated write paths the page drives — start/stop a module, the scope
+editor (scope.add / scope.remove) and the portal page editor (module.configure) —
+are refused without the token and round-trip with it. Standard library only; well
+under a second.
 """
 import http.client
 import pathlib
@@ -79,6 +80,14 @@ def main():
                    'id="scope-list"', 'id="scope-kind"'))
     c("the page carries the scope editor (reads engagement, writes scope.add/remove)",
       scope_ui)
+
+    # 3e. the portal page editor is present: it reads the portal status and
+    #     saves the title/message through the gated module.configure
+    portal_ui = all(s in page for s in ("renderPortal", '"module.configure"',
+                    'id="portal-title"', 'id="portal-message"',
+                    'id="portal-save"', 'id="pv-title"'))
+    c("the page carries the portal page editor (reads portal, writes module.configure)",
+      portal_ui)
 
     # 3c. every element id the script looks up exists in the markup (catches a
     #     script/DOM drift -- e.g. a renamed header element -- with no browser)
@@ -193,6 +202,25 @@ def main():
               f"opened={opened.get('ok')} no_tok_auth={s_no_tok.get('auth')} "
               f"added={s_added.get('ok')} allowed={allowed} "
               f"checked={checked.get('in_scope')} gone={gone}")
+
+            # 11. the portal-editor write path, over HTTP: module.configure is
+            #     refused without the token, saves the title/message with it, and
+            #     the open `portal` op (no token) then reflects the new page text.
+            p_no_tok = HTTPClient("127.0.0.1", port).call(
+                "module.configure", name="portal", title="Acme Guest Wi-Fi")
+            p_saved = HTTPClient("127.0.0.1", port, token=tok).call(
+                "module.configure", name="portal", title="Acme Guest Wi-Fi",
+                message="Sign in with your Acme ID to get online.")
+            p_st = (HTTPClient("127.0.0.1", port).call("portal").get("status")
+                    or {})
+            c("module.configure (portal page) is token-gated over HTTP and the "
+              "open portal op reflects the saved title/message",
+              p_no_tok.get("ok") is False and p_no_tok.get("auth") is True
+              and p_saved.get("ok") is True
+              and p_st.get("title") == "Acme Guest Wi-Fi"
+              and p_st.get("message") == "Sign in with your Acme ID to get online.",
+              f"no_tok_auth={p_no_tok.get('auth')} saved={p_saved.get('ok')} "
+              f"title={p_st.get('title')!r} msg={p_st.get('message')!r}")
         finally:
             srv.shutdown()
             srv.server_close()
