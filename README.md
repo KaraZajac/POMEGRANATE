@@ -169,12 +169,16 @@ per BSS, and deauthwatch flags a flood (proven over the air too: red floods a BS
 on one Flipper, blue catches it on the other). See [docs/BLUE.md](docs/BLUE.md).
 
 **M6 — the clients — has begun.** The first of the two front-ends is the
-on-device **panel app** (`apps/panel.fap.py`), a FlipCTL app that reads the core
-over its Unix socket and shows the engagement, recon's live picture, the running
-modules, and — worst first — the blue detectors' threats, on the Flipper's own
-screen, so the device works standalone. Its view logic and socket client are pure
-and host-tested; the on-screen rendering uses FlipCTL's Python Runtime on the
-device. See [docs/PANEL.md](docs/PANEL.md).
+on-device **panel app** (`apps/panel.fap.py`), a FlipCTL app on the Flipper's own
+screen, so the device works standalone. It is a full client of the core over its
+Unix socket, in five screens the soft keys cycle through: an **overview**
+(engagement, recon's picture, running modules, and the blue detectors' threats
+worst-first), **drill-downs** into recon's access points and stations,
+**start/stop** of any module (the core's gate still deciding), and the
+**captures** — handshakes, PMKIDs, captive-portal logins, and enterprise (EAP)
+credentials, by content hash, never the plaintext. Its view logic and socket
+client are pure and host-tested, and it is confirmed rendering and navigating on
+the emulated Flipper One. See [docs/PANEL.md](docs/PANEL.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 
