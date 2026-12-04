@@ -173,6 +173,22 @@ def _print(cmd, resp):
                   f"{f.get('ssid') or '<hidden>'}")
             print(f"           {f.get('detail', '')}")
             print(f"           bssids: {', '.join(f.get('bssids', []))}")
+    elif cmd == "deauthwatch":
+        st = resp.get("status", {})
+        print(f"deauthwatch: {'watching' if st.get('watching') else 'stopped'}"
+              + f"  swept {st.get('sweeps', 0)}x"
+              + f"  {st.get('deauth_bss', 0)} BSS with deauths"
+              + f"  floods {st.get('findings', 0)}")
+        fnd = resp.get("findings", [])
+        if not fnd:
+            print("  no deauthentication floods detected")
+        for f in fnd:
+            print(f"  [{f['severity'].upper():<6}] {f['kind']:<13} "
+                  f"{f.get('bssid') or '?'}")
+            print(f"           {f.get('detail', '')}")
+            srcs = ", ".join(f.get("sources", []))
+            if srcs:
+                print(f"           sources: {srcs}")
     elif cmd == "modules":
         print(f"{'MODULE':<12} {'SIDE':<6} {'TX':<4} RUNNING")
         for m in resp["modules"]:
@@ -272,6 +288,8 @@ def _request(args):
         return "downgrade", {}
     if c == "apwatch":
         return "apwatch", {}
+    if c == "deauthwatch":
+        return "deauthwatch", {}
     if c == "module":
         kw = {"name": args.name}
         if args.action == "configure":
@@ -346,6 +364,8 @@ def _build_parser():
                    help="WPA3 transition-mode (downgrade-susceptible) networks")
     sub.add_parser("apwatch",
                    help="blue: detected evil-twin / rogue access points")
+    sub.add_parser("deauthwatch",
+                   help="blue: detected deauthentication / disassociation floods")
     md = sub.add_parser("module", help="start/stop/status/configure a module")
     md.add_argument("action",
                     choices=["start", "stop", "status", "configure"])
@@ -367,7 +387,7 @@ def _build_parser():
                     help="configure (deauth): frames to send (0 = until stopped)")
     md.add_argument("--interval", type=float,
                     help="configure (deauth): seconds between frames; "
-                         "(apwatch): seconds between sweeps")
+                         "(apwatch, deauthwatch): seconds between sweeps")
     md.add_argument("--address",
                     help="configure (portal/dhcp): the gateway IP/CIDR on the "
                          "AP iface")

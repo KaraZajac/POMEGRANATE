@@ -63,8 +63,8 @@ exactly that, and stays quiet on genuine networks.
   the current findings and the alert history. `stop` ends the watcher. It refuses
   to start if recon is not available to watch.
 
-Deauth-flood and Karma/MANA detection, which need their own frame-rate and
-probe-response counting rather than just the AP table, follow.
+Karma/MANA detection, which needs its own probe-response counting rather than
+just the AP table, follows.
 
 ### Increment 2 — the live two-Flipper catch (red against blue)
 
@@ -86,6 +86,32 @@ handshake), so a legitimate *secured* network can stand on the air for an
 attacker to twin. That lands in FlipperOneEmu (`scripts/wifi_air.py`); everything
 else is POMEGRANATE's existing `rogue-ap`, `recon` and `apwatch`, unchanged — one
 survey, read from both ends.
+
+### Increment 3 — deauth-flood detection
+
+The blue pair of the red `deauth` module. A deauthentication / disassociation
+flood is a burst of forged deauth or disassoc frames at a BSS — broadcast, to
+knock every client off, or at one client — to force a reconnect: to shake a
+4-way handshake loose for capture, or to move a victim onto a rogue AP. A healthy
+network emits these rarely; a flood is many in a few seconds.
+
+- **recon records them.** The survey already hears every frame on the channel; it
+  now keeps the deauth/disassoc frames per BSS over a short window
+  (`recon.DEAUTH_WINDOW`, 10 s), with the target (broadcast, or a named client)
+  and the source. A flood that stops ages out of the picture.
+- **The heuristics** (`pomegranate/deauthdetect.py`, pure): `analyze(deauths)`
+  thresholds the per-BSS count in the window into a high **deauth-flood** finding
+  (`FLOOD_COUNT`, ~2/s sustained — far above the stray one or two a healthy BSS
+  emits, so a client leaving is never a finding), noting whether it is a
+  whole-BSS (broadcast) or a targeted flood, and the rate.
+- **The module** (`pomegranate/deauthwatch.py`): `side: blue`, no interface,
+  `transmits: false` — apwatch's twin. It sweeps recon's deauth table on an
+  interval, runs `analyze`, and logs each newly-seen flood once as a
+  `deauthwatch.alert`; `pomctl deauthwatch` returns the findings and the alerts.
+
+recon's channel-hopping samples a flood (the count is a floor, not the on-air
+rate); pinning recon to the flood's channel (`configure recon --channels N`) sees
+it in full.
 
 ## Running it
 
@@ -127,15 +153,20 @@ python3 tests/redblue_unit.py   # the medium's secured beacon + the catch, on th
 python3 tests/redblue_check.py  # two Flippers on one air: red's open twin caught by blue's apwatch
 ```
 
+And the deauth-flood detector against a real flood, over the air — red floods a
+BSS with the `deauth` module on one Flipper, blue catches it on the other:
+
+```
+python3 tests/deauthwatch_unit.py   # recon's deauth recording + the flood heuristic, on the host
+python3 tests/deauthwatch_check.py  # two Flippers: red's flood caught by blue's deauthwatch
+```
+
 Run each device check on its own. Needs a Flipper OS build in the emulator (its
 `scripts/fetch_os.py`). Standard library only.
 
 ## Next
 
-- **Deauth-flood detection**: count deauthentication / disassociation frames per
-  BSS over a window and alert on a flood — the direct pair with the red `deauth`
-  module.
 - **Karma / MANA and Pineapple-like behaviour**: an access point answering many
   distinct directed probes, or probes for networks that do not exist.
-- **Alerts on the device's screen** (with the UIs, M6): the alert history
-  `apwatch` already keeps, surfaced on the panel.
+- **Alerts on the device's screen** (with the UIs, M6): the alert history the
+  detectors already keep, surfaced on the panel.

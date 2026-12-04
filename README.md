@@ -163,7 +163,10 @@ energy on the air. The shared recon picture both sides read is in place
 runs over the air: on two emulated Flipper Ones sharing one airspace, red raises
 an OPEN twin of a legitimate secured network on one while blue catches it on the
 other — `apwatch` raising a high `open-twin` finding from `recon`'s survey of the
-shared air. See [docs/BLUE.md](docs/BLUE.md).
+shared air. A second detector, **deauthwatch**, is the blue pair of the red
+deauthentication module — recon now records the deauth/disassoc frames it hears
+per BSS, and deauthwatch flags a flood (proven over the air too: red floods a BSS
+on one Flipper, blue catches it on the other). See [docs/BLUE.md](docs/BLUE.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

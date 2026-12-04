@@ -27,6 +27,7 @@ from . import module as module_mod
 from . import apwatch as _apwatch        # noqa: F401 (registers the module)
 from . import capture as _capture        # noqa: F401 (registers the module)
 from . import deauth as _deauth          # noqa: F401 (registers the module)
+from . import deauthwatch as _deauthwatch  # noqa: F401 (registers the module)
 from . import dhcp as _dhcp              # noqa: F401 (registers the module)
 from . import eviltwin as _eviltwin      # noqa: F401 (registers the module)
 from . import portal as _portal          # noqa: F401 (registers the module)
@@ -192,6 +193,15 @@ class Daemon:
         return {"ok": True, "status": g.status(), "findings": g.findings(),
                 "alerts": g.alerts()}
 
+    def h_deauthwatch(self, req):
+        """the blue deauth-flood detector: its flood findings over recon's
+        current deauth table, and the alerts it has raised."""
+        g = self._modules.get("deauthwatch")
+        if g is None:
+            return {"ok": False, "error": "deauthwatch not available"}
+        return {"ok": True, "status": g.status(), "findings": g.findings(),
+                "alerts": g.alerts()}
+
     def h_interfaces(self, req):
         roles = roles_mod.Roles(self.state_dir)
         out = []
@@ -328,6 +338,7 @@ class Daemon:
         "eviltwin": h_eviltwin,
         "downgrade": h_downgrade,
         "apwatch": h_apwatch,
+        "deauthwatch": h_deauthwatch,
         "interfaces": h_interfaces,
         "set-role": h_set_role,
         "engagement": h_engagement,
@@ -345,7 +356,8 @@ class Daemon:
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "interfaces",
                           "modules", "module.status", "recon", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
-                          "engagement", "engagement.log", "scope.check"})
+                          "deauthwatch", "engagement", "engagement.log",
+                          "scope.check"})
 
     def handle(self, req, authenticated=False):
         """dispatch one request. @authenticated is true for a Unix-socket peer

@@ -131,8 +131,11 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       twin of a legitimate secured network (`rogue-ap`) while the other hears both over the
       air (`recon`) and catches it (`apwatch`: one high `open-twin`, logged); the one piece it
       needed was emulator-side, a `--beacon-security wpa2` option on FlipperOneEmu's shared-air
-      medium so a legitimate secured network can stand on the air to be twinned. Deauth-flood
-      detection and Karma/MANA are the next increments.)
+      medium so a legitimate secured network can stand on the air to be twinned. Increment 3:
+      deauth-flood detection — recon records the deauth/disassoc frames it hears per BSS over a
+      window (`recon.DEAUTH_WINDOW`), and `deauthwatch` (blue, no radio) flags a flood as a high
+      `deauth-flood`; proven over the air (red floods a BSS with the `deauth` module on one
+      Flipper, blue catches it on the other). Karma/MANA is the next increment.)
 - ◐ Alerts on the device's screen; shares the recon picture with the red side.
       (The shared recon picture both sides read is in place — `Daemon.recon_picture()`, which
       `apwatch` reads without touching the radio — and the detector already keeps an alert

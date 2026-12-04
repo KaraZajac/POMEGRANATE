@@ -25,6 +25,8 @@ BROADCAST = "ff:ff:ff:ff:ff:ff"
 # skipped. 6 GHz is off by default (hardware-dependent) and can be configured in.
 DEFAULT_CHANNELS = (1, 6, 11, 36, 40, 44, 48, 149, 153, 157, 161)
 DEFAULT_DWELL = 0.35            # seconds per channel
+DEAUTH_WINDOW = 10.0           # seconds of deauth/disassoc history kept per BSS
+_DEAUTH_CAP = 2048             # hard cap on events kept per BSS (a memory bound)
 
 
 # --- the live picture (pure) ---------------------------------------------
@@ -35,6 +37,7 @@ class Picture:
     def __init__(self):
         self.aps = {}           # bssid -> record
         self.stations = {}      # mac -> record
+        self.deauths = {}       # bssid -> [(ts, target, src, kind)] in-window
 
     def update(self, f, now=None):
         if not f.ok:
@@ -43,6 +46,10 @@ class Picture:
         if f.name in ("beacon", "probe-resp") and f.bssid and \
                 f.bssid != BROADCAST:
             self._ap(f, now)
+            return
+        if f.name in ("deauth", "disassoc") and f.bssid and \
+                f.bssid != BROADCAST:
+            self._deauth(f, now)
             return
         ta = f.transmitter
         if not ta or ta == BROADCAST or ta == f.bssid:
@@ -97,11 +104,44 @@ class Picture:
             st["associated"] = f.bssid
         st["last_seen"] = now
 
-    def snapshot(self):
+    def _deauth(self, f, now):
+        """record a deauth/disassoc frame against its BSS, keeping only the
+        recent window (so a flood that stops ages out). target = the receiver
+        (broadcast for a whole-BSS flood, or one client); src = the sender."""
+        evs = self.deauths.setdefault(f.bssid, [])
+        evs.append((now, f.receiver, f.transmitter, f.name))
+        cut = now - DEAUTH_WINDOW
+        if evs[0][0] < cut:
+            evs[:] = [e for e in evs if e[0] >= cut]
+        if len(evs) > _DEAUTH_CAP:
+            del evs[:len(evs) - _DEAUTH_CAP]
+
+    def _deauth_table(self, now):
+        """per-BSS deauth/disassoc summaries within the window, heaviest first —
+        what the blue detector reasons over."""
+        cut = now - DEAUTH_WINDOW
+        out = []
+        for bssid, evs in self.deauths.items():
+            recent = [e for e in evs if e[0] >= cut]
+            if not recent:
+                continue
+            targets = sorted({e[1] for e in recent})
+            out.append({
+                "bssid": bssid, "count": len(recent), "window": DEAUTH_WINDOW,
+                "first_seen": recent[0][0], "last_seen": recent[-1][0],
+                "broadcast": any(t == BROADCAST for t in targets),
+                "targets": [t for t in targets if t != BROADCAST],
+                "sources": sorted({e[2] for e in recent}),
+                "kinds": sorted({e[3] for e in recent})})
+        return sorted(out, key=lambda d: (-d["count"], d["bssid"]))
+
+    def snapshot(self, now=None):
+        now = int(now if now is not None else time.time())
         return {"access_points": sorted(self.aps.values(),
                                         key=lambda a: a["bssid"]),
                 "stations": sorted(self.stations.values(),
-                                   key=lambda s: s["mac"])}
+                                   key=lambda s: s["mac"]),
+                "deauths": self._deauth_table(now)}
 
 
 # --- the module ----------------------------------------------------------
