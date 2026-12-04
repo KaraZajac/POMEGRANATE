@@ -17,7 +17,9 @@ A pomegranate is a grenade: the weapon took its name from the Old French *(pomme
 grenade*, the fruit, for its shape and its scatter of seeds. Hak5's Wi-Fi *Pineapple* is
 the same grenade joke in another fruit. POMEGRANATE is **not** a port of the Pineapple —
 its PineAP engine is closed source — but a clean-room tool of our own, designed for
-hardware the Pineapple never had.
+hardware the Pineapple never had. For how the two lines compare, feature by feature
+(honestly — they ship and are field-proven; this is early and emulator-only), see
+[docs/COMPARISON.md](docs/COMPARISON.md).
 
 ## The idea
 
