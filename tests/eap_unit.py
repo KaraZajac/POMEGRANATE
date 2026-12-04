@@ -139,6 +139,38 @@ def main():
       bad and et._eap == "ttls-mschapv2" and et._ssid == "X" and
       et._channel == 6, (bad, et._eap))
 
+    # 12. the EAP server state machine drives the whole exchange
+    srv = eap.EapServer(AUTH, "CorpWiFi")
+    hello = eap.parse_eap(srv.start())
+    chal_frame, cap0 = srv.feed(eap.build_eap_identity(USER,
+                                                       code=eap.EAP_RESPONSE))
+    chal = eap.parse_eap(chal_frame)
+    succ_frame, cap = srv.feed(eap.build_mschap_response(PEER, NTRESP, USER))
+    succ = eap.parse_eap(succ_frame)
+    c("EapServer drives Request/Identity -> MSCHAPv2 Challenge -> capture + Success",
+      hello["code"] == eap.EAP_REQUEST and hello["type"] == eap.EAP_IDENTITY
+      and cap0 is None and chal["opcode"] == eap.MS_CHALLENGE
+      and chal["auth_challenge"] == AUTH
+      and cap and cap["username"] == USER and cap["challenge"] == CHAL.hex()
+      and succ["code"] == eap.EAP_SUCCESS and srv.state == "done",
+      (hello, chal, cap and cap["challenge"]))
+
+    # 13. eviltwin drives that server end to end, recording the split capture
+    with tempfile.TemporaryDirectory() as td:
+        et = eviltwin.EvilTwin(FakeCore(td))
+        et.configure(ssid="CorpWiFi")
+        et.begin_capture(AUTH)
+        hello2 = eap.parse_eap(et.server_hello())
+        reply1, pub1 = et.drive(eap.build_eap_identity(USER,
+                                                       code=eap.EAP_RESPONSE))
+        reply2, pub2 = et.drive(eap.build_mschap_response(PEER, NTRESP, USER))
+        c("eviltwin drives the EAP server: hello -> challenge -> captured credential",
+          hello2["type"] == eap.EAP_IDENTITY and pub1 is None
+          and eap.parse_eap(reply1)["opcode"] == eap.MS_CHALLENGE
+          and pub2 and pub2["username"] == USER
+          and eap.parse_eap(reply2)["code"] == eap.EAP_SUCCESS
+          and "nt_response" not in pub2, (pub2,))
+
     print(f"{'PASS' if not c.failed else 'FAIL'}: {c.failed} failed")
     return 1 if c.failed else 0
 

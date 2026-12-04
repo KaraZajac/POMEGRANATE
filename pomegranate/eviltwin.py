@@ -16,9 +16,11 @@ The credential engine — the EAP/MSCHAPv2 parsing and the crackable NetNTLMv1
 output — is `eap.py`, pure and RFC-2759-checked; this module wires it to the
 radio and splits a capture by trust (the crackable material to an on-disk
 evidence file; the identity, a hash and the finding to the engagement log and
-the API). Standing the 802.1X/EAP server itself needs an authenticator the
-image does not carry (hostapd; `wpa_supplicant`'s AP mode cannot be one) — that
-bring-up is the next increment, and `start` reports it honestly for now.
+the API). The EAP server **engine** is now complete — `eap.EapServer` drives the full
+MSCHAPv2 exchange (built on the parser/builders in `eap.py`) and captures the
+credential — so what remains is the on-air 802.1X/EAP transport (EAPOL via an
+authenticator the image does not carry, hostapd; `wpa_supplicant`'s AP mode cannot
+be one); `start` reports that honestly for now.
 """
 import os
 import time
@@ -39,7 +41,7 @@ class EvilTwin(Module):
         self._ssid = None
         self._channel = 1
         self._eap = "peap-mschapv2"
-        self._collector = None
+        self._server = None
         self._iface = None
         self._running = False
         self._started = None
@@ -79,11 +81,12 @@ class EvilTwin(Module):
         # not carry; the credential engine (eap.py) is ready and tested. Report
         # that honestly rather than stand a half-working AP.
         present = radio.enterprise_ap_available()
-        self._error = "no 802.1X/EAP authenticator"
+        self._error = "no 802.1X/EAP transport"
         raise ModuleError(
-            "eviltwin: the enterprise evil twin's credential engine is ready, "
-            "but standing its 802.1X/EAP server is the next increment — "
-            + ("hostapd is present; the server bring-up is pending"
+            "eviltwin: the enterprise evil twin's EAP server engine is ready "
+            "(eap.EapServer drives the full MSCHAPv2 exchange and captures the "
+            "credential), but it needs an 802.1X/EAP transport on the air — "
+            + ("hostapd is present; wiring EAPOL to the server is pending"
                if present else
                "no authenticator (hostapd) is in this image, and "
                "wpa_supplicant's AP mode cannot be one") + ".")
@@ -92,7 +95,7 @@ class EvilTwin(Module):
         if self._running:
             self.core.log_event(event="eviltwin.stop", ssid=self._ssid)
         self._running = False
-        self._collector = None
+        self._server = None
         self._iface = None
 
     def running(self):
@@ -101,17 +104,28 @@ class EvilTwin(Module):
     # --- the capture pipeline (fed by the EAP server once it is up) -----
 
     def begin_capture(self, auth_challenge, essid=None):
-        """open a capture session with the server's own AuthenticatorChallenge —
-        what `start` will call once the 802.1X/EAP server stands up."""
-        self._collector = eap.EapCollector(auth_challenge, essid or self._ssid)
+        """open an EAP **server** session with the server's own
+        AuthenticatorChallenge — what `start` will drive once the 802.1X/EAP
+        transport stands up."""
+        self._server = eap.EapServer(auth_challenge, essid or self._ssid)
+
+    def server_hello(self):
+        """the first frame the server sends (EAP-Request/Identity), or None"""
+        return self._server.start() if self._server else None
+
+    def drive(self, eap_bytes):
+        """run one step of the server exchange on a received EAP frame: return
+        ``(next_frame_or_None, public_capture_or_None)``, recording a capture
+        (split by trust) if a credential falls out."""
+        if self._server is None:
+            return None, None
+        reply, cap = self._server.feed(eap_bytes)
+        return reply, (self._record(cap) if cap else None)
 
     def ingest(self, eap_bytes):
-        """feed one EAP frame from the authenticator; record a capture split by
-        trust when a credential falls out, and return the public record."""
-        if self._collector is None:
-            return None
-        rec = self._collector.feed(eap_bytes)
-        return self._record(rec) if rec else None
+        """feed one EAP frame and return the public capture record, if any — a thin
+        wrapper over `drive` for callers that only want the capture."""
+        return self.drive(eap_bytes)[1]
 
     def _record(self, rec):
         """the crackable line to the on-disk evidence file; the identity, a hash

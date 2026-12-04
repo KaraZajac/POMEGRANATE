@@ -230,7 +230,7 @@ in a sensible order; the big/fuzzy ones get lightweight slices.
 - ☑ WiGLE CSV export of the recon survey (`wigle.py`): the open `wigle` op, `pomctl wigle`, and a web-UI download.
 - ☑ Report delivery: the gated `engagement.deliver` POSTs the report to a collector URL (`pomctl deliver`, a web-UI button).
 - ☑ Campaigns (`campaign.py`): templated automated runs (recon / blue-watch / assess) that drive the modules, dwell, then report/deliver; the open `campaigns` op + gated `campaign.start`/`stop`, `pomctl campaign-*`, and a web-UI control.
-- ☐ The live enterprise (802.1X/EAP) rogue AP — highest value; needs FlipperOneEmu work (an EAP-speaking client).
+- ◐ The live enterprise (802.1X/EAP) rogue AP. The server **engine** is done (`eap.EapServer`: the full MSCHAPv2 server state machine drives Identity → Challenge → capture → Success, wired via `eviltwin.drive()`, host-tested end to end). Remaining: the on-air **transport** (a hostapd-class authenticator the image lacks + EAPOL wiring) and an EAP-speaking emulated client in FlipperOneEmu to verify it — the emulator/image work.
 - ☐ PineAP SSID pool (probe pool + multi-SSID beaconing) — lower value (classic Karma is mostly dead).
 - ☑ Fleet / remote management (`c2.py`): a bounded self-hosted C2 agent — beacon status, run only campaign/payload/report/stop tasks (each still through the gates); the open `c2` op + gated `c2.enroll`/`unenroll`, `pomctl c2*`. See [docs/FLEET.md](docs/FLEET.md).
 - ☑ A plugin / module ecosystem (`plugins.py`): drop a `Module` in `<state-dir>/plugins/` and the core loads it at startup like a built-in; the open `plugins` op, `pomctl plugins`, tolerant `module.build`. See [docs/PLUGINS.md](docs/PLUGINS.md).

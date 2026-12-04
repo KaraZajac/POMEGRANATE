@@ -179,15 +179,19 @@ answer.
   any radio work. A capture is **split by trust**: the crackable line to
   `<state>/captures/eviltwin.jtr` (the evidence file), and only the identity, a
   hash and the finding to the engagement log and the `eviltwin` API.
-- **The authenticator is the gap.** Standing the live 802.1X/EAP server needs an
-  authenticator the image does not carry — hostapd with an EAP server;
-  `wpa_supplicant`'s AP mode cannot be one — and the MSCHAPv2 exchange lives
-  *inside* the TLS tunnel, so only the terminating server (not a passive monitor)
-  ever sees it. `radio.enterprise_ap_available()` reports its absence, and `start`
-  says so honestly rather than stand a half-working AP. So this increment is the
-  credential engine and the module around it; the EAP server bring-up (our own,
-  or hostapd-wpe) and an EAP-speaking emulated client are the next increment. The
-  engine is verified end to end (the RFC vector) on the host and on the device.
+- **The server engine is complete; the transport is the gap.** `eap.EapServer` is
+  now the full server state machine — it drives the whole exchange
+  (Request/Identity → MSCHAPv2 Challenge with its own AuthenticatorChallenge →
+  record the credential → EAP-Success), turning each received EAP frame into the
+  next frame to send plus any capture; `eviltwin.drive()` wires it to the capture
+  split. What is still missing is only the **on-air 802.1X/EAP transport**: an
+  authenticator the image does not carry (hostapd with an EAP server;
+  `wpa_supplicant`'s AP mode cannot be one), carrying EAPOL to and from the
+  server, and — to verify it over the air — an EAP-speaking emulated client in
+  FlipperOneEmu. `radio.enterprise_ap_available()` reports the authenticator's
+  absence, and `start` says so honestly rather than stand a half-working AP. The
+  engine is verified end to end (the RFC vector, and the full server exchange) on
+  the host; the transport bring-up is the remaining emulator/image work.
 
 ### Increment 7 — the WPA3 transition-mode downgrade test
 
