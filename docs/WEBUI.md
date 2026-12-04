@@ -12,9 +12,9 @@ side, and the device still works standalone without it.
 
 ## What it shows
 
-This increment is the **read-only dashboard** — the browser's view of everything
-the panel shows, with room to breathe. It polls the core's open (no-token) ops
-every couple of seconds and lays them out on one page:
+The dashboard is the browser's view of everything the panel shows, with room to
+breathe. It polls the core's open (no-token) ops every couple of seconds and lays
+them out on one page:
 
 - **Status cards** — the **engagement** (and whether it may transmit), **recon**
   (APs / stations and the channel while scanning), the **uplink** (which one is
@@ -24,7 +24,11 @@ every couple of seconds and lays them out on one page:
   AP (`apwatch`) or a deauth flood (`deauthwatch`), each with its severity and
   the detail that explains it. `No threats detected` when the air is clean.
 - **Modules** — every module with its side (red / blue), whether it puts energy
-  on the air, and its running state.
+  on the air, and its running state. Once the UI is **unlocked** (see below), each
+  row has a **Start / Stop** button: it calls `module.start` / `module.stop` with
+  the token, and the result shows as a toast — `started apwatch`, or the core's
+  refusal when the transmit gate says no (`rogue-ap: refused — no active
+  engagement`). The gate still decides; the button only asks.
 - **Access points** and **Stations** — recon's full tables: each AP's SSID,
   BSSID, channel, band, security suite (with a `downgrade` badge on a WPA2/WPA3
   transition network) and signal; each station's MAC, leaked device name, what
@@ -35,7 +39,23 @@ every couple of seconds and lays them out on one page:
   on-device evidence file; only a username and a hash reach the API and the log).
 
 The connection pill shows `live` or `unreachable`; a banner names the reason when
-the core cannot be reached.
+the core cannot be reached. A second pill shows `read-only` or `unlocked`.
+
+## Unlocking (the token)
+
+Monitoring needs no token — the dashboard reads the open ops. The controls that
+change state (start/stop now; the editors later) carry the first-run token, so
+the page has an **Unlock** button: it reveals a field, you paste the token, and
+the page verifies it against the gated `token` op before enabling the controls.
+Get the token on the device with:
+
+```
+bin/pomctl token            # prints it over the local socket
+```
+
+The token is held in that browser tab's `sessionStorage` only — it is sent to the
+core as an `Authorization: Bearer` header, is never written back into the page,
+and never persists beyond the tab. **Lock** clears it.
 
 ## How it is built
 
@@ -51,8 +71,10 @@ only the **open** ops, so it needs no token to monitor. All air-sourced strings
 (SSIDs, probe lists, device names) are written with `textContent`, never as
 markup — a hostile SSID cannot script the page.
 
-The start/stop controls and the editors (scope, portal) change state, so they
-carry the first-run token; they arrive in the increments below.
+The start/stop controls carry the token (above); the editors (scope, portal) that
+follow reuse the same unlock. `api(op, args)` adds the `Authorization: Bearer`
+header whenever a token is held, so one code path serves both the open polls and
+the gated writes — the core enforces which ops require it.
 
 ## Reaching it
 
@@ -77,25 +99,28 @@ bin/pomctl module start deauthwatch
 ## Testing it
 
 ```
-python3 tests/webui_unit.py   # the core serves the page as text/html; the page
-                              # is self-contained and names every op it polls;
-                              # the read-only page never embeds the token; and
-                              # the whole read-only data path answers over HTTP
+python3 tests/webui_unit.py   # the core serves the page as text/html; it is
+                              # self-contained, names every op it polls, and every
+                              # element its script looks up exists; the read-only
+                              # page never embeds the token; the whole read-only
+                              # data path answers over HTTP; and module.start/stop
+                              # is token-gated over HTTP and round-trips
 ```
 
 Being plain HTTP, the web UI is **fully host-testable** — no FlipCTL runtime and
-no emulator. The unit test proves the serving and the entire read-only data path
-against a real core over a loopback listener. The page's **rendering** is
-confirmed in a headless browser against a core seeded with a representative
-picture (an open-twin, a deauth flood, five APs, three stations, and captures);
-the data those renderers consume is the same shape the unit test checks against
-the live core.
+no emulator. The unit test proves the serving, the entire read-only data path, and
+the gated start/stop write path against a real core over a loopback listener. The
+page's **rendering and interaction** are confirmed in a headless browser (driven
+over the DevTools Protocol) against a core seeded with a representative picture (an
+open-twin, a deauth flood, five APs, three stations, captures) and the token gate:
+the unlock → verify → start flow runs, a module flips state, and the result
+toasts. The data and the calls that drive it are the same shapes the unit test
+checks against the live core.
 
 ## Next
 
-- **Start / stop** a module from the browser (token-gated, like the panel's
-  Modules screen).
-- **Scope editing** — view and edit the engagement's allow/deny lists.
+- **Scope editing** — view and edit the engagement's allow/deny lists (the next
+  user of the unlock above).
 - **Portal design** — edit the sign-in page the captive / evil portal serves.
 - **Report generation** — build a client report from the engagement log
   (`docs/ENGAGEMENT.md`).

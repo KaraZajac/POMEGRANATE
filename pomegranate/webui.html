@@ -64,6 +64,55 @@
     border-radius:7px; padding:5px 11px;
   }
   button.refresh:hover { color:var(--text); border-color:var(--faint); }
+  .pill.lock.open { color:var(--good); border-color:#1f3a30; }
+  .pill.lock.open .led { background:var(--good); box-shadow:0 0 7px #1f6b4a; }
+  /* the unlock bar: hidden until Unlock is clicked */
+  .tokenbar {
+    display:none; align-items:center; gap:10px; flex-wrap:wrap;
+    padding:11px 20px; border-bottom:1px solid var(--border);
+    background:#121419; font-size:12.5px; color:var(--dim);
+  }
+  .tokenbar.show { display:flex; }
+  .tokenbar input {
+    font:inherit; font-family:var(--mono); font-size:12.5px; color:var(--text);
+    background:var(--bg); border:1px solid var(--border); border-radius:7px;
+    padding:6px 9px; min-width:260px;
+  }
+  .tokenbar input:focus { outline:none; border-color:var(--accent-dim); }
+  .tokenbar button {
+    font:inherit; font-size:12px; cursor:pointer; border-radius:7px;
+    padding:6px 12px; border:1px solid var(--border); background:var(--panel2);
+    color:var(--text);
+  }
+  .tokenbar button.primary { background:var(--accent-dim); border-color:var(--accent);
+    color:#fff; }
+  .tokenbar .msg { color:var(--high); }
+  .tokenbar .hint { color:var(--faint); }
+  .tokenbar code { font-family:var(--mono); color:var(--dim); }
+  button.btn {
+    font:inherit; font-size:11.5px; font-weight:600; cursor:pointer;
+    border-radius:6px; padding:3px 11px; border:1px solid var(--border);
+    background:var(--panel2); color:var(--text);
+  }
+  button.btn.start { border-color:#1f3a30; color:var(--good); }
+  button.btn.start:hover { background:#13271d; }
+  button.btn.stop { border-color:#3a2126; color:var(--high); }
+  button.btn.stop:hover { background:#241317; }
+  button.btn:disabled { color:var(--faint); cursor:not-allowed; border-color:var(--border);
+    background:transparent; }
+  #toasts {
+    position:fixed; right:18px; bottom:18px; z-index:20; display:flex;
+    flex-direction:column; gap:8px; max-width:360px;
+  }
+  .toast {
+    padding:10px 14px; border-radius:9px; font-size:13px; color:var(--text);
+    background:var(--panel2); border:1px solid var(--border);
+    box-shadow:0 6px 24px rgba(0,0,0,.45); animation:toastin .14s ease-out;
+  }
+  .toast.ok { border-color:#1f3a30; }
+  .toast.err { border-color:#3a2126; color:#ffb3b6; }
+  .toast.pending { color:var(--dim); }
+  @keyframes toastin { from { opacity:0; transform:translateY(6px); } }
   main { max-width:1120px; margin:0 auto; padding:20px 20px 60px; }
   .banner {
     display:none; margin:0 0 18px; padding:11px 14px; border-radius:9px;
@@ -147,9 +196,21 @@
   <div class="head-right">
     <span class="eng" id="eng">&mdash;</span>
     <span class="pill" id="pill"><span class="led"></span><span id="pill-text">connecting</span></span>
+    <span class="pill lock" id="lock" title="read-only until unlocked"><span class="led"></span><span id="lock-text">read-only</span></span>
+    <button class="refresh" id="unlock" title="Unlock to control modules">Unlock</button>
     <button class="refresh" id="refresh" title="Refresh now">Refresh</button>
   </div>
 </header>
+
+<div class="tokenbar" id="tokenbar">
+  <label>API token
+    <input type="password" id="token-input" autocomplete="off" spellcheck="false"
+           placeholder="paste from `pomctl token`"></label>
+  <button class="primary" id="token-save">Unlock</button>
+  <button id="token-cancel">Cancel</button>
+  <span class="hint">state-changing calls carry this token; it stays in this browser tab only.</span>
+  <span class="msg" id="token-msg"></span>
+</div>
 
 <main>
   <div class="banner" id="banner"></div>
@@ -188,6 +249,8 @@
   <span>updated <span class="mono" id="updated">&mdash;</span> &middot; core <span class="mono" id="ver">?</span></span>
 </footer>
 
+<div id="toasts"></div>
+
 <script>
 "use strict";
 // The web UI is a client of the core's HTTP API, like the panel is of the
@@ -201,16 +264,38 @@ const SEV_ORDER = { high:3, medium:2, low:1, info:0 };
 const REFRESH_MS = 2500;
 let lastUpdate = 0;
 
+// The token is per-viewer: it lives in this tab's sessionStorage only, is never
+// sent to the core except as the Bearer header, and is never written into the
+// page. Read-only ops ignore it; state-changing ops require it.
+function getToken() {
+  try { return sessionStorage.getItem("pom_token") || ""; } catch (e) { return ""; }
+}
+function setToken(t) { try { sessionStorage.setItem("pom_token", t); } catch (e) {} }
+function clearToken() { try { sessionStorage.removeItem("pom_token"); } catch (e) {} }
+
 async function api(op, args) {
   try {
+    const headers = { "Content-Type":"application/json" };
+    const t = getToken();
+    if (t) headers["Authorization"] = "Bearer " + t;
     const r = await fetch("/api", {
-      method:"POST", headers:{"Content-Type":"application/json"},
+      method:"POST", headers,
       body: JSON.stringify(Object.assign({op}, args || {})),
     });
     return await r.json();
   } catch (e) {
     return { ok:false, error:String(e && e.message || e) };
   }
+}
+
+// --- toasts (transient feedback for an action) ---------------------------
+function toast(msg, kind) {
+  const host = document.getElementById("toasts");
+  const t = el("div", "toast " + (kind || ""), msg);
+  host.appendChild(t);
+  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .3s";
+    setTimeout(() => t.remove(), 300); }, kind === "pending" ? 1400 : 3600);
+  return t;
 }
 
 // --- tiny DOM helpers (text goes in as text, never as markup) ------------
@@ -368,13 +453,34 @@ function renderModules(r) {
     mods.length ? ("(" + mods.filter(m=>m.running).length + " of " + mods.length + " running)") : "";
   if (!mods.length) { host.appendChild(muted("No modules.")); return; }
   mods.sort((a,b) => (a.name||"").localeCompare(b.name||""));
+  const locked = !getToken();
   const rows = mods.map(m => [
     el("span", "mono", m.name || "?"),
     tag(m.side || "both", m.side || "both"),
     m.transmits ? tag("tx", "transmits") : {text:"passive", cls:"dim"},
     m.running ? tag("on", "running") : tag("off", "stopped"),
+    moduleButton(m, locked),
   ]);
-  host.appendChild(table(["Module","Side","Air","State"], rows));
+  host.appendChild(table(["Module","Side","Air","State","Control"], rows));
+}
+function moduleButton(m, locked) {
+  const running = !!m.running;
+  const b = el("button", "btn " + (running ? "stop" : "start"),
+               running ? "Stop" : "Start");
+  if (locked) { b.disabled = true; b.title = "unlock to control modules"; }
+  else b.addEventListener("click", () => controlModule(m.name, running, b));
+  return b;
+}
+async function controlModule(name, running, btn) {
+  const op = running ? "module.stop" : "module.start";
+  if (btn) btn.disabled = true;
+  toast((running ? "stopping " : "starting ") + name + "…", "pending");
+  const r = await api(op, { name });
+  if (r.ok) toast((running ? "stopped " : "started ") + name, "ok");
+  else if (r.auth) { toast("unlock required to control modules", "err");
+    clearToken(); updateLock(); }
+  else toast(name + ": " + (r.error || "refused"), "err");
+  refreshAll();
 }
 
 // --- recon tables ---------------------------------------------------------
@@ -477,8 +583,58 @@ function tickUpdated() {
   const s = Math.round((Date.now() - lastUpdate) / 1000);
   n.textContent = s <= 1 ? "just now" : (s + "s ago");
 }
+// --- the lock / unlock control -------------------------------------------
+function updateLock() {
+  const unlocked = !!getToken();
+  const lock = document.getElementById("lock");
+  lock.className = "pill lock" + (unlocked ? " open" : "");
+  document.getElementById("lock-text").textContent = unlocked ? "unlocked" : "read-only";
+  lock.title = unlocked ? "controls enabled (token held in this tab)"
+                        : "read-only until unlocked";
+  document.getElementById("unlock").textContent = unlocked ? "Lock" : "Unlock";
+}
+function onUnlockClick() {
+  if (getToken()) {                        // unlocked -> lock
+    clearToken(); updateLock(); toast("locked", "ok"); refreshAll();
+  } else {                                 // locked -> reveal the token bar
+    document.getElementById("tokenbar").classList.add("show");
+    document.getElementById("token-msg").textContent = "";
+    document.getElementById("token-input").focus();
+  }
+}
+function closeTokenbar() {
+  document.getElementById("tokenbar").classList.remove("show");
+  document.getElementById("token-input").value = "";
+}
+async function saveToken() {
+  const input = document.getElementById("token-input");
+  const msg = document.getElementById("token-msg");
+  const v = input.value.trim();
+  if (!v) { msg.textContent = "enter a token"; return; }
+  setToken(v);
+  const r = await api("token");            // gated: ok only if the token is valid
+  if (r && r.ok) {
+    input.value = "";
+    document.getElementById("tokenbar").classList.remove("show");
+    updateLock(); toast("unlocked — module controls enabled", "ok");
+    refreshAll();
+  } else {
+    clearToken(); updateLock();
+    msg.textContent = (r && r.auth) ? "token not accepted"
+                      : ((r && r.error) || "could not reach the core");
+  }
+}
+
 document.getElementById("refresh").addEventListener("click", refreshAll);
+document.getElementById("unlock").addEventListener("click", onUnlockClick);
+document.getElementById("token-save").addEventListener("click", saveToken);
+document.getElementById("token-cancel").addEventListener("click", closeTokenbar);
+document.getElementById("token-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") saveToken();
+  else if (e.key === "Escape") closeTokenbar();
+});
 setInterval(tickUpdated, 1000);
+updateLock();
 loop();
 </script>
 </body>

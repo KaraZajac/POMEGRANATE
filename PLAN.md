@@ -171,7 +171,16 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       hash. Air-sourced strings are rendered as text, never markup. Host-tested end to
       end over a loopback core (`tests/webui_unit.py`) — plain HTTP, no emulator — and
       the rendering confirmed in a headless browser against a seeded picture. Start/stop,
-      scope editing, portal design and the report follow. See [docs/WEBUI.md](docs/WEBUI.md).)
+      scope editing, portal design and the report follow. See [docs/WEBUI.md](docs/WEBUI.md).
+      Increment 2: start/stop a module from the browser -- the first token-gated write. A
+      per-tab unlock (the first-run token from `pomctl token`, held in `sessionStorage`, sent
+      as `Authorization: Bearer`, verified against the gated `token` op, never written into
+      the page), Start/Stop buttons on each module row calling `module.start`/`module.stop`
+      with the token, and a toast with the result or the core's refusal (the transmit gate
+      still decides). Host-tested (the gated write round-trips over HTTP, refused without the
+      token; plus a static check that every element the script looks up exists), and the
+      unlock -> verify -> start -> flip -> toast flow confirmed in a headless browser over the
+      DevTools Protocol. The editors reuse this unlock.)
 - ☐ Report generation from the engagement log.
 
 ## M7: The wired side ☐

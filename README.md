@@ -189,8 +189,12 @@ dashboard: the engagement and recon / uplink / firewall status, the blue
 detectors' threats worst-first, every module's side and state, recon's full
 access-point and station tables, and the captures by content hash — polled live
 and rendered XSS-safe. Being plain HTTP, it is fully host-tested end to end over a
-loopback core, no emulator, with the rendering confirmed in a browser. Start/stop,
-scope editing, portal design and report generation follow. See
+loopback core, no emulator, with the rendering confirmed in a browser. It can now
+also **start and stop any module** from the browser: a per-tab unlock takes the
+first-run token (from `pomctl token`, kept in the tab and sent as a bearer, never
+written back into the page), each module row gets a Start/Stop button, and the
+core's transmit gate still decides — a refusal just toasts. Scope editing, portal
+design and report generation follow, reusing that unlock. See
 [docs/WEBUI.md](docs/WEBUI.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
