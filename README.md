@@ -158,8 +158,12 @@ network, or a WPA2 twin of a WPA3 one — as an evil-twin lure, while staying qu
 on genuine, consistently-configured networks (no false positives on the
 emulator's four real APs). It owns no radio and transmits nothing — the blue
 mirror of the rogue AP, raising findings and logging alerts instead of putting
-energy on the air. The shared recon picture both sides read is now in place
-(`Daemon.recon_picture()`). See [docs/BLUE.md](docs/BLUE.md).
+energy on the air. The shared recon picture both sides read is in place
+(`Daemon.recon_picture()`), and the loop the whole project is built around now
+runs over the air: on two emulated Flipper Ones sharing one airspace, red raises
+an OPEN twin of a legitimate secured network on one while blue catches it on the
+other — `apwatch` raising a high `open-twin` finding from `recon`'s survey of the
+shared air. See [docs/BLUE.md](docs/BLUE.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

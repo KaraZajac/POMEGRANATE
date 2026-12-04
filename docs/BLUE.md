@@ -63,11 +63,29 @@ exactly that, and stays quiet on genuine networks.
   the current findings and the alert history. `stop` ends the watcher. It refuses
   to start if recon is not available to watch.
 
-The live two-Flipper catch — one Flipper raising a rogue/evil-twin AP on a
-shared airspace while another runs `apwatch` and alerts — is the next increment
-(it rides on the emulator's shared-air support, which already carries AP beacons
-between two Flippers). Deauth-flood and Karma/MANA detection, which need their
-own frame-rate and probe-response counting rather than just the AP table, follow.
+Deauth-flood and Karma/MANA detection, which need their own frame-rate and
+probe-response counting rather than just the AP table, follow.
+
+### Increment 2 — the live two-Flipper catch (red against blue)
+
+The loop the project is built around, now closed over the air. Two emulated
+Flipper Ones share one airspace (FlipperOneEmu's `run --wifi-air` and its
+`scripts/wifi_air.py` medium): the medium beacons a legitimate secured network,
+**CorpNet** (WPA2), as the ambient environment. **Red**, on one Flipper, raises
+an **OPEN** rogue access point with the same SSID (the `rogue-ap` module,
+scope-gated at the core). **Blue**, on the other, runs `recon` and `apwatch` and
+catches it: recon hears both CorpNets over the air — the medium's WPA2 one and
+red's OPEN twin, two BSSIDs with mismatched security — and `apwatch` raises one
+high `open-twin` finding and logs an `apwatch.alert` into blue's engagement.
+Nothing passes between the two Flippers but the air.
+
+The one piece this needed was emulator-side. The shared-air medium could beacon
+only an open network, so it gained a `--beacon-security wpa2` option (the privacy
+bit and an RSN element, for the air picture — it does not run the 4-way
+handshake), so a legitimate *secured* network can stand on the air for an
+attacker to twin. That lands in FlipperOneEmu (`scripts/wifi_air.py`); everything
+else is POMEGRANATE's existing `rogue-ap`, `recon` and `apwatch`, unchanged — one
+survey, read from both ends.
 
 ## Running it
 
@@ -101,14 +119,19 @@ twin of a real network on the device:
 python3 tests/apwatch_check.py  # apwatch: listed (blue, no radio), no false positive on the real air, an open twin flagged
 ```
 
-Run the device check on its own. Needs a Flipper OS build in the emulator (its
+And the flagship red/blue loop, end to end over the air — two Flipper Ones, red
+raising an OPEN twin of a secured network while blue catches it:
+
+```
+python3 tests/redblue_unit.py   # the medium's secured beacon + the catch, on the host (no boot)
+python3 tests/redblue_check.py  # two Flippers on one air: red's open twin caught by blue's apwatch
+```
+
+Run each device check on its own. Needs a Flipper OS build in the emulator (its
 `scripts/fetch_os.py`). Standard library only.
 
 ## Next
 
-- The **live two-Flipper red-against-blue catch**: one Flipper raises a
-  rogue / evil-twin AP on the shared airspace, the other runs `apwatch` and
-  alerts — the loop the project is built around, over the air end to end.
 - **Deauth-flood detection**: count deauthentication / disassociation frames per
   BSS over a window and alert on a flood — the direct pair with the red `deauth`
   module.
