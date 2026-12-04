@@ -168,6 +168,14 @@ deauthentication module — recon now records the deauth/disassoc frames it hear
 per BSS, and deauthwatch flags a flood (proven over the air too: red floods a BSS
 on one Flipper, blue catches it on the other). See [docs/BLUE.md](docs/BLUE.md).
 
+**M6 — the clients — has begun.** The first of the two front-ends is the
+on-device **panel app** (`apps/panel.fap.py`), a FlipCTL app that reads the core
+over its Unix socket and shows the engagement, recon's live picture, the running
+modules, and — worst first — the blue detectors' threats, on the Flipper's own
+screen, so the device works standalone. Its view logic and socket client are pure
+and host-tested; the on-screen rendering uses FlipCTL's Python Runtime on the
+device. See [docs/PANEL.md](docs/PANEL.md).
+
 See [PLAN.md](PLAN.md) for the order of work.
 
 ## License

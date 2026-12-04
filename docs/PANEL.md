@@ -1,0 +1,90 @@
+# The panel app (on the device)
+
+POMEGRANATE is one core service with the modules behind it; the clients in front
+only talk to the core's API (see [ARCHITECTURE.md](ARCHITECTURE.md)). The **panel
+app** is the first of the two clients — a FlipCTL app on the Flipper One's own
+screen. It is a **reader**: it opens the core's Unix socket, asks a handful of
+read-only ops, and shows, at a glance, what the operator needs while the device
+sits in a bag or on a bench with no laptop. It transmits nothing and changes
+nothing.
+
+## What it shows
+
+One overview screen, refreshed every couple of seconds (or at once, on Refresh):
+
+- **Engagement** — the open engagement's name, or `none (idle)`.
+- **Recon** — `N APs · M stations` and the channel while the survey is scanning,
+  or `off`.
+- **Running** — the modules that are active.
+- **Threats** — the blue detectors' findings, worst first: an evil-twin / rogue
+  AP (`apwatch`, see [BLUE.md](BLUE.md)) or a deauth flood (`deauthwatch`), each
+  with its severity. This is the point of the blue side on the device — the
+  alerts on the screen. `No threats detected` when the air is clean.
+
+## How it is built
+
+A FlipCTL app is a `*.fap.py` with a `# /// flipctl … # ///` frontmatter, drawn
+with the `flipctl` package that FlipCTL's **Python Runtime** carries (the
+catalogue's "Python Runtime"). So the app runs on the device, under that runtime
+— not on the host, and not on a fresh device until the runtime has been fetched
+once.
+
+The logic is split so it is testable without that runtime:
+
+- `overview_rows(replies)` (pure) turns the core's replies into abstract row
+  tuples — `("pair", label, value, dim)`, `("text", …)`, `("rule",)`. A function
+  of data only: no sockets, no flipctl. `tests/panel_unit.py` checks it on the
+  host.
+- `render(rows)` is the thin map from those tuples onto flipctl's `pair` /
+  `text` / `rule` widgets, and runs only on the device.
+- `Client` is a small reader of the core's Unix socket (one request per
+  connection, newline-terminated JSON — the same protocol as
+  `pomegranate.api.Client`), which never raises: an unreachable core comes back
+  as `{"ok": false}`, and the panel says so.
+
+The `flipctl` import is guarded, so the module imports on the host for the test.
+
+## Running it on the device
+
+```
+./flipperoneemu run -n dev --linux --net --wifi --detach
+./flipperoneemu app install apps/panel.fap.py --folder Dev --open
+```
+
+`--net` is needed twice over: to carry the local file to the guest (through
+passt's gateway), and for FlipCTL to fetch the Python Runtime from the catalogue
+the first time the app is opened (~15–30 s; it is then on the device's card for
+later, offline). Refresh (the right soft key) re-reads the core now; Close
+leaves.
+
+Bring up the core first, so the panel has something to read:
+
+```
+bin/pomctl set-role wlan0 audit
+bin/pomctl engagement-open --name job --operator me --authz SOW-1
+bin/pomctl module start recon
+bin/pomctl module start apwatch
+bin/pomctl module start deauthwatch
+```
+
+## Testing it
+
+```
+python3 tests/panel_unit.py   # overview_rows (idle / active / worst-first / capped),
+                              # the socket client's framing, and the frontmatter
+```
+
+The view logic and the socket client are proven on the host, with no emulator and
+no flipctl. The on-device render — the thin flipctl layer — is a **manual** step:
+FlipCTL's App Manager needs on-screen interaction to fetch the Python Runtime and
+launch a `.fap.py`, so it does not run headlessly and is not in the test suite.
+Open the app on the panel as above, then `./flipperoneemu shot -n dev out.png` to
+capture it.
+
+## Next
+
+- **Interaction**: start / stop a module and drill into recon's list from the
+  panel (state-changing, so scope- and confirm-gated).
+- **Captures**: the handshake / PMKID / portal / eviltwin captures on the screen.
+- The **web UI** (the second client) for the deep work — scope editing, portal
+  design, and report generation from the engagement log.

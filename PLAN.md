@@ -141,8 +141,16 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       `apwatch` reads without touching the radio — and the detector already keeps an alert
       history; surfacing alerts on the device screen comes with the UIs, M6.)
 
-## M6: The two clients ☐
-- ☐ FlipCTL panel app: start/stop, the live picture, captures and alerts, on the screen.
+## M6: The two clients ◐
+- ◐ FlipCTL panel app: start/stop, the live picture, captures and alerts, on the screen.
+      (Increment 1: the on-device panel — a FlipCTL app (`apps/panel.fap.py`) that reads the
+      core over its Unix socket and shows the engagement, recon's picture, the running modules,
+      and the blue detectors' threats worst-first, on the screen. A reader: it transmits nothing
+      and changes nothing. The view (`overview_rows`, pure) and the socket `Client` are
+      host-tested (`tests/panel_unit.py`); the thin flipctl rendering runs on the device under
+      FlipCTL's Python Runtime (fetched from the catalogue, so the on-device render is not in the
+      hermetic suite). Start/stop controls, captures on-screen, and recon drill-downs are the
+      next increments.)
 - ☐ Web UI served by the core: the deep work (scope editing, portal design, captures, report).
 - ☐ Report generation from the engagement log.
 
