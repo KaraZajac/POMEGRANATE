@@ -233,7 +233,7 @@ in a sensible order; the big/fuzzy ones get lightweight slices.
 - ☐ The live enterprise (802.1X/EAP) rogue AP — highest value; needs FlipperOneEmu work (an EAP-speaking client).
 - ☐ PineAP SSID pool (probe pool + multi-SSID beaconing) — lower value (classic Karma is mostly dead).
 - ☐ Fleet / remote management (a lightweight, self-hosted C2-style slice).
-- ☐ A plugin / module ecosystem (a loader for drop-in modules).
+- ☑ A plugin / module ecosystem (`plugins.py`): drop a `Module` in `<state-dir>/plugins/` and the core loads it at startup like a built-in; the open `plugins` op, `pomctl plugins`, tolerant `module.build`. See [docs/PLUGINS.md](docs/PLUGINS.md).
 - ☐ On-device payloads / scripting (overlaps with campaigns).
 - ☐ Bluetooth recon / attacks (mostly hardware/emulator-blocked for now).
 

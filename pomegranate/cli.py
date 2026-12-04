@@ -115,6 +115,15 @@ def _print(cmd, resp):
                   "set-location)")
     elif cmd == "wigle":
         print(resp.get("csv", ""), end="")
+    elif cmd == "plugins":
+        print(f"plugins dir: {resp.get('dir')}")
+        for p in resp.get("loaded", []):
+            reg = ", ".join(p.get("registered") or []) or "(registered nothing)"
+            print(f"  loaded {p['file']}  -> {reg}")
+        for e in resp.get("errors", []):
+            print(f"  ERROR  {e['file']}: {e['error']}")
+        if not resp.get("loaded") and not resp.get("errors"):
+            print("  (no plugins)")
     elif cmd == "capture":
         st = resp.get("status", {})
         print(f"capture: {'running' if st.get('running') else 'stopped'}"
@@ -319,6 +328,8 @@ def _request(args):
                                 "clear": args.clear}
     if c == "wigle":
         return "wigle", {}
+    if c == "plugins":
+        return "plugins", {}
     if c == "modules":
         return "modules", {}
     if c == "recon":
@@ -411,6 +422,7 @@ def _build_parser():
                     help="clear the manual position")
     sub.add_parser("wigle", help="export the recon survey as WiGLE CSV")
     sub.add_parser("modules", help="the modules and what each is")
+    sub.add_parser("plugins", help="the drop-in modules loaded at startup")
     sub.add_parser("recon", help="the live recon picture (APs and stations)")
     sub.add_parser("capture", help="captured handshakes and PMKIDs (hashcat 22000)")
     sub.add_parser("portal", help="the captive/evil portal and its captures")

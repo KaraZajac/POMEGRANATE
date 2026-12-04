@@ -29,6 +29,7 @@ from . import campaign as campaign_mod
 from . import engagementlog
 from . import location as location_mod
 from . import module as module_mod
+from . import plugins as plugins_mod
 from . import report as report_mod
 from . import wigle as wigle_mod
 from . import apwatch as _apwatch        # noqa: F401 (registers the module)
@@ -64,7 +65,8 @@ class Daemon:
         self._up = {"available": uplink.available(), "applied": False,
                     "active": None, "forward": False, "orig_forward": None,
                     "error": None}
-        self._modules = module_mod.build(self)
+        self._plugins = plugins_mod.load(self.state_dir)   # register drop-ins
+        self._modules = module_mod.build(self)             # then build all
         self.location = location_mod.Location()
         engagementlog.set_position_provider(self.location.current)
         self._campaign = campaign_mod.Runner(
@@ -136,6 +138,10 @@ class Daemon:
         return {"ok": True, "csv": csv, "count": len(aps)}
 
     # --- modules (recon is the first) ----------------------------------
+
+    def h_plugins(self, req):
+        """the drop-in modules loaded at startup, and any load errors (open)"""
+        return {"ok": True, **self._plugins}
 
     def h_modules(self, req):
         return {"ok": True,
@@ -463,6 +469,7 @@ class Daemon:
         "location": h_location,
         "set-location": h_set_location,
         "wigle": h_wigle,
+        "plugins": h_plugins,
         "modules": h_modules,
         "module.status": h_module_status,
         "module.start": h_module_start,
@@ -496,7 +503,7 @@ class Daemon:
     # else — role and engagement changes, and the token itself — is gated, so
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "location",
-                          "wigle", "interfaces",
+                          "wigle", "plugins", "interfaces",
                           "modules", "module.status", "recon", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",

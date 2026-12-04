@@ -64,8 +64,9 @@ correctness property (see [ENGAGEMENT.md](ENGAGEMENT.md)).
   `scope-add` / `scope-rm` / `scope-check`, `log`, `report` (the Markdown client
   report, from the open `engagement.report` op), `deliver` (POST that report to a
   collector URL), `location` / `set-location` (the device position that geotags
-  the log), `wigle` (the recon survey as WiGLE CSV), and `campaigns` /
-  `campaign-start` / `campaign-stop` (templated automated runs).
+  the log), `wigle` (the recon survey as WiGLE CSV), `campaigns` /
+  `campaign-start` / `campaign-stop` (templated automated runs), and `plugins`
+  (the drop-in modules loaded at startup; see [PLUGINS.md](PLUGINS.md)).
 
 ### Increment 3 — the second transport and the token
 

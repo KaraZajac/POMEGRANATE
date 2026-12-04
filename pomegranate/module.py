@@ -15,6 +15,7 @@ refuse to run it wrongly (see docs/ARCHITECTURE.md):
 A module registers with ``@register`` so the core can discover it. recon is the
 first; it sets the pattern the rest follow.
 """
+import sys
 
 
 class ModuleError(Exception):
@@ -67,8 +68,16 @@ def register(cls):
 
 
 def build(core):
-    """instantiate every registered module, bound to @core"""
-    return {name: cls(core) for name, cls in REGISTRY.items()}
+    """instantiate every registered module, bound to @core; a module that cannot
+    be instantiated is skipped (so one bad plugin cannot stop the core)"""
+    out = {}
+    for name, cls in REGISTRY.items():
+        try:
+            out[name] = cls(core)
+        except Exception as ex:                     # noqa: BLE001 (isolate plugins)
+            sys.stderr.write(f"pomegranate: module {name!r} failed to "
+                             f"instantiate: {ex}\n")
+    return out
 
 
 def audit_wifi(state_dir):
