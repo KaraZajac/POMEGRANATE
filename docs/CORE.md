@@ -65,8 +65,10 @@ correctness property (see [ENGAGEMENT.md](ENGAGEMENT.md)).
   report, from the open `engagement.report` op), `deliver` (POST that report to a
   collector URL), `location` / `set-location` (the device position that geotags
   the log), `wigle` (the recon survey as WiGLE CSV), `campaigns` /
-  `campaign-start` / `campaign-stop` (templated automated runs), and `plugins`
-  (the drop-in modules loaded at startup; see [PLUGINS.md](PLUGINS.md)).
+  `campaign-start` / `campaign-stop` (templated automated runs), `plugins`
+  (the drop-in modules loaded at startup; see [PLUGINS.md](PLUGINS.md)), and the
+  payload commands `payloads` / `payload-run` / `payload-stop` (on-device
+  automation scripts; see [PAYLOADS.md](PAYLOADS.md)).
 
 ### Increment 3 — the second transport and the token
 

@@ -234,7 +234,7 @@ in a sensible order; the big/fuzzy ones get lightweight slices.
 - ☐ PineAP SSID pool (probe pool + multi-SSID beaconing) — lower value (classic Karma is mostly dead).
 - ☐ Fleet / remote management (a lightweight, self-hosted C2-style slice).
 - ☑ A plugin / module ecosystem (`plugins.py`): drop a `Module` in `<state-dir>/plugins/` and the core loads it at startup like a built-in; the open `plugins` op, `pomctl plugins`, tolerant `module.build`. See [docs/PLUGINS.md](docs/PLUGINS.md).
-- ☐ On-device payloads / scripting (overlaps with campaigns).
+- ☑ On-device payloads / scripting (`payload.py`): operator-authored op-sequence scripts run through the gated API (WAIT, int/float/bool coercion); the open `payloads` op + gated `payload.run`/`stop`, `pomctl payload-*`. See [docs/PAYLOADS.md](docs/PAYLOADS.md).
 - ☐ Bluetooth recon / attacks (mostly hardware/emulator-blocked for now).
 
 ## Not now

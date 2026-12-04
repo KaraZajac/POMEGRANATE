@@ -273,6 +273,14 @@ def _print(cmd, resp):
         print(line)
         for t in resp.get("templates", []):
             print(f"  {t['name']:<12} {t['description']}")
+    elif cmd in ("payloads", "payload-run", "payload-stop"):
+        st = resp.get("status") or {}
+        line = f"payload: {st.get('state', 'idle')}"
+        if st.get("name"):
+            line += f"  '{st['name']}' ({st.get('phase')})"
+        print(line)
+        for p in resp.get("payloads", []):
+            print(f"  {p}")
 
 
 def _request(args):
@@ -314,6 +322,19 @@ def _request(args):
                                   "deliver": args.deliver}
     if c == "campaign-stop":
         return "campaign.stop", {}
+    if c == "payloads":
+        return "payloads", {}
+    if c == "payload-run":
+        if getattr(args, "file", None):
+            try:
+                with open(args.file) as f:
+                    text = f.read()
+            except OSError as e:
+                sys.exit(f"cannot read payload file: {e}")
+            return "payload.run", {"text": text, "name": args.name or "file"}
+        return "payload.run", {"name": args.name}
+    if c == "payload-stop":
+        return "payload.stop", {}
     if c == "token":
         return "token", {}
     if c == "firewall":
@@ -520,6 +541,11 @@ def _build_parser():
     cs.add_argument("--deliver", default=None,
                     help="a collector URL to POST the report to at the end")
     sub.add_parser("campaign-stop", help="end the running campaign's dwell early")
+    sub.add_parser("payloads", help="list on-device payloads and the run state")
+    pr = sub.add_parser("payload-run", help="run a payload (by name, or --file)")
+    pr.add_argument("name", nargs="?", help="a payload in the device's payloads dir")
+    pr.add_argument("--file", help="read and run a local payload file instead")
+    sub.add_parser("payload-stop", help="stop the running payload")
     return ap
 
 

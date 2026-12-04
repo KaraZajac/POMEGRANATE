@@ -29,6 +29,7 @@ from . import campaign as campaign_mod
 from . import engagementlog
 from . import location as location_mod
 from . import module as module_mod
+from . import payload as payload_mod
 from . import plugins as plugins_mod
 from . import report as report_mod
 from . import wigle as wigle_mod
@@ -74,6 +75,9 @@ class Daemon:
             report_fn=self._report_model,
             deliver_fn=lambda url: self.handle(
                 {"op": "engagement.deliver", "url": url}, authenticated=True),
+            log_fn=self.log_event)
+        self._payload = payload_mod.Runner(
+            execute=lambda step: self.handle(step, authenticated=True),
             log_fn=self.log_event)
 
     # --- request handlers: (self, req) -> reply dict -------------------
@@ -433,6 +437,38 @@ class Daemon:
         return {"ok": True, "stopped": stopped,
                 "status": self._campaign.status()}
 
+    def h_payloads(self, req):
+        """the on-device payloads and the run state (open)"""
+        return {"ok": True, "payloads": payload_mod.available(self.state_dir),
+                "status": self._payload.status()}
+
+    def h_payload_run(self, req):
+        """run a payload by name (from the payloads dir) or inline text (gated).
+        Each step is dispatched authenticated, but still passes the core's gates."""
+        text, name = req.get("text"), req.get("name")
+        if text is None:
+            if not name:
+                return {"ok": False, "error": "a payload name or text is required"}
+            try:
+                text = payload_mod.load(self.state_dir, name)
+            except OSError:
+                return {"ok": False, "error": f"no such payload: {name!r}"}
+        try:
+            steps = payload_mod.parse(text)
+        except payload_mod.PayloadError as ex:
+            return {"ok": False, "error": str(ex)}
+        try:
+            self._payload.run(name or "inline", steps)
+        except ValueError as ex:
+            return {"ok": False, "error": str(ex)}
+        return {"ok": True, "payload": name or "inline", "steps": len(steps),
+                "status": self._payload.status()}
+
+    def h_payload_stop(self, req):
+        """stop the running payload (gated)"""
+        return {"ok": True, "stopped": self._payload.stop(),
+                "status": self._payload.status()}
+
     def _scope_edit(self, req, op):
         e = self._store().active()
         if e is None:
@@ -494,6 +530,9 @@ class Daemon:
         "campaigns": h_campaigns,
         "campaign.start": h_campaign_start,
         "campaign.stop": h_campaign_stop,
+        "payloads": h_payloads,
+        "payload.run": h_payload_run,
+        "payload.stop": h_payload_stop,
         "scope.add": h_scope_add,
         "scope.remove": h_scope_remove,
         "scope.check": h_scope_check,
@@ -507,7 +546,8 @@ class Daemon:
                           "modules", "module.status", "recon", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
-                          "engagement.report", "campaigns", "scope.check"})
+                          "engagement.report", "campaigns", "payloads",
+                          "scope.check"})
 
     def handle(self, req, authenticated=False):
         """dispatch one request. @authenticated is true for a Unix-socket peer
