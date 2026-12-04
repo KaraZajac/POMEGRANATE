@@ -29,6 +29,11 @@ them out on one page:
   the token, and the result shows as a toast — `started apwatch`, or the core's
   refusal when the transmit gate says no (`rogue-ap: refused — no active
   engagement`). The gate still decides; the button only asks.
+- **Campaigns** — templated automated runs (reconnaissance, a blue watch, a
+  passive client assessment). Pick a template and optionally a duration and
+  **Run**: the core brings the modules up, holds for the dwell, brings them down,
+  and generates the report (delivering it if a URL is given). Gated; the state
+  shows the phase, and **Stop** ends the dwell early.
 - **Scope** — the engagement's **allow** and **deny** lists, by subject kind
   (`ssid`, `bssid`, `client`, `net`, `channel`), shown as removable chips. The
   scope arrives inside the `engagement` reply the page already polls, so it is

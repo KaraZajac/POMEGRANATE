@@ -25,6 +25,7 @@ import urllib.request
 
 from . import __version__, firewall, interfaces, uplink
 from . import engagement as eng
+from . import campaign as campaign_mod
 from . import engagementlog
 from . import location as location_mod
 from . import module as module_mod
@@ -66,6 +67,12 @@ class Daemon:
         self._modules = module_mod.build(self)
         self.location = location_mod.Location()
         engagementlog.set_position_provider(self.location.current)
+        self._campaign = campaign_mod.Runner(
+            execute=lambda step: self.handle(step, authenticated=True),
+            report_fn=self._report_model,
+            deliver_fn=lambda url: self.handle(
+                {"op": "engagement.deliver", "url": url}, authenticated=True),
+            log_fn=self.log_event)
 
     # --- request handlers: (self, req) -> reply dict -------------------
 
@@ -397,6 +404,29 @@ class Daemon:
         return {"ok": ok, "status": status, "bytes": len(body),
                 "error": None if ok else f"collector returned HTTP {status}"}
 
+    def h_campaigns(self, req):
+        """the campaign catalogue and the current run state (open)"""
+        return {"ok": True, "templates": campaign_mod.templates(),
+                "status": self._campaign.status()}
+
+    def h_campaign_start(self, req):
+        """start a templated campaign (gated; needs an active engagement)"""
+        if self._store().active() is None:
+            return {"ok": False, "error": "no active engagement"}
+        try:
+            p = self._campaign.start(req.get("name"), req.get("duration"),
+                                     req.get("deliver"))
+        except ValueError as ex:
+            return {"ok": False, "error": str(ex)}
+        return {"ok": True, "campaign": p["name"],
+                "status": self._campaign.status()}
+
+    def h_campaign_stop(self, req):
+        """end the running campaign's dwell early (gated)"""
+        stopped = self._campaign.stop()
+        return {"ok": True, "stopped": stopped,
+                "status": self._campaign.status()}
+
     def _scope_edit(self, req, op):
         e = self._store().active()
         if e is None:
@@ -454,6 +484,9 @@ class Daemon:
         "engagement.log": h_engagement_log,
         "engagement.report": h_engagement_report,
         "engagement.deliver": h_engagement_deliver,
+        "campaigns": h_campaigns,
+        "campaign.start": h_campaign_start,
+        "campaign.stop": h_campaign_stop,
         "scope.add": h_scope_add,
         "scope.remove": h_scope_remove,
         "scope.check": h_scope_check,
@@ -467,7 +500,7 @@ class Daemon:
                           "modules", "module.status", "recon", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
-                          "engagement.report", "scope.check"})
+                          "engagement.report", "campaigns", "scope.check"})
 
     def handle(self, req, authenticated=False):
         """dispatch one request. @authenticated is true for a Unix-socket peer

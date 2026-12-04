@@ -256,6 +256,14 @@ def _print(cmd, resp):
     elif cmd == "deliver":
         print(f"delivered: HTTP {resp.get('status')} "
               f"({resp.get('bytes')} bytes)")
+    elif cmd in ("campaigns", "campaign-start", "campaign-stop"):
+        st = resp.get("status") or {}
+        line = f"campaign: {st.get('state', 'idle')}"
+        if st.get("name"):
+            line += f"  '{st['name']}' ({st.get('phase')})"
+        print(line)
+        for t in resp.get("templates", []):
+            print(f"  {t['name']:<12} {t['description']}")
 
 
 def _request(args):
@@ -290,6 +298,13 @@ def _request(args):
     if c == "deliver":
         return "engagement.deliver", {"url": args.url, "format": args.format,
                                       "header": args.header}
+    if c == "campaigns":
+        return "campaigns", {}
+    if c == "campaign-start":
+        return "campaign.start", {"name": args.name, "duration": args.duration,
+                                  "deliver": args.deliver}
+    if c == "campaign-stop":
+        return "campaign.stop", {}
     if c == "token":
         return "token", {}
     if c == "firewall":
@@ -485,6 +500,14 @@ def _build_parser():
                     help="report body format (default markdown)")
     dl.add_argument("--header", default=None,
                     help="an extra request header 'Name: value' (e.g. auth)")
+    sub.add_parser("campaigns", help="list campaign templates and the run state")
+    cs = sub.add_parser("campaign-start", help="start a templated campaign")
+    cs.add_argument("name", help="the template (see 'campaigns')")
+    cs.add_argument("--duration", type=int, default=None,
+                    help="seconds to run before reporting (default: the template's)")
+    cs.add_argument("--deliver", default=None,
+                    help="a collector URL to POST the report to at the end")
+    sub.add_parser("campaign-stop", help="end the running campaign's dwell early")
     return ap
 
 

@@ -30,8 +30,8 @@ from pomegranate import webui                        # noqa: E402
 from pomegranate.api import HTTPClient               # noqa: E402
 
 # the read-only ops the page polls (must match webui.html's OPS)
-OPS = ["status", "engagement", "modules", "recon", "apwatch", "deauthwatch",
-       "capture", "portal", "eviltwin"]
+OPS = ["status", "engagement", "modules", "campaigns", "recon", "apwatch",
+       "deauthwatch", "capture", "portal", "eviltwin"]
 
 
 class Checks:
@@ -106,6 +106,11 @@ def main():
     deliver_ui = all(s in page for s in ("deliverReport", '"engagement.deliver"',
                      'id="deliver-url"', 'id="deliver-btn"'))
     c("the page carries the report-deliver control (POST to a collector)", deliver_ui)
+
+    # 3i. the campaigns control (templated runs through campaign.start/stop)
+    campaign_ui = all(s in page for s in ("renderCampaigns", '"campaign.start"',
+                      '"campaign.stop"', 'id="campaign-name"', 'id="campaign-start"'))
+    c("the page carries the campaigns control (templated runs, gated)", campaign_ui)
 
     # 3c. every element id the script looks up exists in the markup (catches a
     #     script/DOM drift -- e.g. a renamed header element -- with no browser)

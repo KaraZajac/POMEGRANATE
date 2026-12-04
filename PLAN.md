@@ -223,6 +223,20 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
 - ☐ Ship as a FlipCTL app; if the catalogue will not carry offensive tooling, our own channel.
 - ☐ Install/first-run: accept authorization terms, set the engagement.
 
+## Parity with the WiFi Pineapple ◐
+Closing the feature gaps against Hak5's line (see [docs/COMPARISON.md](docs/COMPARISON.md)),
+in a sensible order; the big/fuzzy ones get lightweight slices.
+- ☑ Geotag the evidence trail (`location.py`): a manual site fix or modem GNSS; the log and the report cover carry the position.
+- ☑ WiGLE CSV export of the recon survey (`wigle.py`): the open `wigle` op, `pomctl wigle`, and a web-UI download.
+- ☑ Report delivery: the gated `engagement.deliver` POSTs the report to a collector URL (`pomctl deliver`, a web-UI button).
+- ☑ Campaigns (`campaign.py`): templated automated runs (recon / blue-watch / assess) that drive the modules, dwell, then report/deliver; the open `campaigns` op + gated `campaign.start`/`stop`, `pomctl campaign-*`, and a web-UI control.
+- ☐ The live enterprise (802.1X/EAP) rogue AP — highest value; needs FlipperOneEmu work (an EAP-speaking client).
+- ☐ PineAP SSID pool (probe pool + multi-SSID beaconing) — lower value (classic Karma is mostly dead).
+- ☐ Fleet / remote management (a lightweight, self-hosted C2-style slice).
+- ☐ A plugin / module ecosystem (a loader for drop-in modules).
+- ☐ On-device payloads / scripting (overlaps with campaigns).
+- ☐ Bluetooth recon / attacks (mostly hardware/emulator-blocked for now).
+
 ## Not now
 - The SDR module and Bluetooth as further audit sources (keep the module API open to them).
 - Anything needing hardware we cannot emulate yet.

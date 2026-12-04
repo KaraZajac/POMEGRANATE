@@ -220,6 +220,16 @@
   .scope-add :disabled { color:var(--faint); cursor:not-allowed; }
   .scope-add .hint { color:var(--faint); font-size:12px; }
   .scope-note { margin-top:12px; font-size:12.5px; color:var(--medium); }
+  /* campaigns: a template picker and run/stop, gated */
+  .campaign-run { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+  .campaign-run select, .campaign-run input {
+    font:inherit; font-size:12.5px; color:var(--text); background:var(--bg);
+    border:1px solid var(--border); border-radius:7px; padding:6px 9px;
+  }
+  .campaign-run input { font-family:var(--mono); width:170px; }
+  .campaign-run select:focus, .campaign-run input:focus { outline:none; border-color:var(--accent-dim); }
+  .campaign-run :disabled { color:var(--faint); cursor:not-allowed; }
+  .campaign-run .hint { color:var(--faint); font-size:12px; }
   /* portal page editor: a form on the left, a live preview of the served page */
   .portal-form label { display:block; font-size:11px; color:var(--faint);
     text-transform:uppercase; letter-spacing:.06em; margin-bottom:13px; }
@@ -315,6 +325,17 @@
   <section class="block">
     <h2>Modules <span class="count" id="module-count"></span></h2>
     <div id="modules"><div class="muted">reading&hellip;</div></div>
+  </section>
+
+  <section class="block">
+    <h2>Campaigns <span class="count" id="campaign-state"></span></h2>
+    <div class="campaign-run">
+      <select id="campaign-name"></select>
+      <input id="campaign-duration" type="number" min="0" placeholder="duration (s), optional">
+      <button class="btn start" id="campaign-start">Run</button>
+      <button class="btn stop" id="campaign-stop">Stop</button>
+      <span class="hint" id="campaign-hint">unlock to run a campaign</span>
+    </div>
   </section>
 
   <section class="block">
@@ -421,8 +442,8 @@
 // portal sign-in page. All air-sourced strings (SSIDs, probes, device names)
 // and operator-authored text are written with textContent, never innerHTML.
 
-const OPS = ["status","engagement","modules","recon","apwatch","deauthwatch",
-             "capture","portal","eviltwin"];
+const OPS = ["status","engagement","modules","campaigns","recon","apwatch",
+             "deauthwatch","capture","portal","eviltwin"];
 const SEV_ORDER = { high:3, medium:2, low:1, info:0 };
 const REFRESH_MS = 2500;
 // scope subject kinds (match pomegranate/scope.py) and an entry-format hint each
@@ -439,6 +460,7 @@ let lastUpdate = 0;
 // poll never wipes a half-typed edit); portalBaseline backs Revert.
 let portalReady = false;
 let portalBaseline = { title:"", message:"" };
+let campaignReady = false;        // populate the campaign template <select> once
 // the engagement report is built on demand (not polled); the last Markdown built
 // backs Download / Copy.
 let reportMarkdown = "";
@@ -660,6 +682,59 @@ async function controlModule(name, running, btn) {
   else if (r.auth) { toast("unlock required to control modules", "err");
     clearToken(); updateLock(); }
   else toast(name + ": " + (r.error || "refused"), "err");
+  refreshAll();
+}
+
+// --- campaigns (templated automated runs; gated) -------------------------
+// The template <select> is populated once from the open campaigns op; the poll
+// then only updates the run state and the enabled/running controls.
+function renderCampaigns(r) {
+  const cmp = r.campaigns || {};
+  const st = cmp.status || {};
+  const sel = document.getElementById("campaign-name");
+  if (!campaignReady && (cmp.templates || []).length) {
+    cmp.templates.forEach(t => {
+      const o = el("option", null, t.name + " — " + t.description);
+      o.value = t.name; sel.appendChild(o);
+    });
+    campaignReady = true;
+  }
+  const running = st.state === "running";
+  document.getElementById("campaign-state").textContent =
+    (!st.state || st.state === "idle") ? ""
+    : "(" + st.state + (st.name ? ": " + st.name : "")
+      + (st.phase ? " — " + st.phase : "") + ")";
+  const locked = !getToken();
+  sel.disabled = locked || running;
+  document.getElementById("campaign-duration").disabled = locked || running;
+  document.getElementById("campaign-start").disabled = locked || running;
+  document.getElementById("campaign-stop").disabled = locked || !running;
+  document.getElementById("campaign-hint").textContent =
+    locked ? "unlock to run a campaign"
+    : running ? "running — Stop ends the dwell early, then it reports"
+    : "runs the template, then generates the report";
+}
+async function startCampaign(btn) {
+  const name = document.getElementById("campaign-name").value;
+  if (!name) { toast("pick a campaign template", "err"); return; }
+  const d = document.getElementById("campaign-duration").value.trim();
+  const args = { name };
+  if (d !== "") args.duration = parseInt(d, 10);
+  if (btn) btn.disabled = true;
+  toast("starting campaign " + name + "…", "pending");
+  const r = await api("campaign.start", args);
+  if (r.ok) toast("campaign " + name + " started", "ok");
+  else if (r.auth) { toast("unlock required to run a campaign", "err");
+    clearToken(); updateLock(); }
+  else toast("campaign: " + (r.error || "refused"), "err");
+  refreshAll();
+}
+async function stopCampaign(btn) {
+  if (btn) btn.disabled = true;
+  const r = await api("campaign.stop");
+  if (r.ok) toast("campaign dwell ended", "ok");
+  else if (r.auth) { toast("unlock required", "err"); clearToken(); updateLock(); }
+  else toast("campaign: " + (r.error || "failed"), "err");
   refreshAll();
 }
 
@@ -982,6 +1057,7 @@ function render(r) {
   renderCards(r);
   renderThreats(r);
   renderModules(r);
+  renderCampaigns(r);
   renderScope(r);
   renderPortal(r);
   renderAPs(r);
@@ -1069,6 +1145,8 @@ document.getElementById("report-download").addEventListener("click", downloadRep
 document.getElementById("report-copy").addEventListener("click", copyReport);
 document.getElementById("wigle-dl").addEventListener("click", function () { wigleDownload(this); });
 document.getElementById("deliver-btn").addEventListener("click", function () { deliverReport(this); });
+document.getElementById("campaign-start").addEventListener("click", function () { startCampaign(this); });
+document.getElementById("campaign-stop").addEventListener("click", function () { stopCampaign(this); });
 setInterval(tickUpdated, 1000);
 updateScopePlaceholder();
 updatePortalPreview();
