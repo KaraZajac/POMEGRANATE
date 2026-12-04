@@ -121,6 +121,12 @@ def _findings(replies):
     return out
 
 
+def _screen(title, rows):
+    """prepend a screen title and a rule, so the operator always knows which
+    screen Next has cycled to (the five screens otherwise look alike)."""
+    return [("text", title, False), ("rule",)] + rows
+
+
 def overview_rows(replies):
     """the home overview."""
     bad = _unreachable(replies)
@@ -152,7 +158,7 @@ def overview_rows(replies):
             rows.append(("text", f"... and {len(findings) - 6} more", True))
     else:
         rows.append(("text", "No threats detected", True))
-    return rows
+    return _screen("OVERVIEW", rows)
 
 
 def ap_rows(replies):
@@ -161,8 +167,9 @@ def ap_rows(replies):
     if bad:
         return bad
     aps = (replies.get("recon") or {}).get("access_points") or []
+    title = f"ACCESS POINTS ({len(aps)})"
     if not aps:
-        return [("text", "No access points seen", True)]
+        return _screen(title, [("text", "No access points seen", True)])
     rows = []
     for a in aps[:13]:
         ssid = (a.get("ssid") or "<hidden>")[:18]
@@ -172,7 +179,7 @@ def ap_rows(replies):
                      False))
     if len(aps) > 13:
         rows.append(("text", f"... and {len(aps) - 13} more", True))
-    return rows
+    return _screen(title, rows)
 
 
 def station_rows(replies):
@@ -181,8 +188,9 @@ def station_rows(replies):
     if bad:
         return bad
     sta = (replies.get("recon") or {}).get("stations") or []
+    title = f"STATIONS ({len(sta)})"
     if not sta:
-        return [("text", "No stations seen", True)]
+        return _screen(title, [("text", "No stations seen", True)])
     rows = []
     for s in sta[:13]:
         mac = s.get("mac") or "?"
@@ -195,7 +203,7 @@ def station_rows(replies):
         rows.append(("pair", mac, note, False))
     if len(sta) > 13:
         rows.append(("text", f"... and {len(sta) - 13} more", True))
-    return rows
+    return _screen(title, rows)
 
 
 def modules_rows(replies, sel, note=None):
@@ -205,8 +213,10 @@ def modules_rows(replies, sel, note=None):
     if bad:
         return bad
     mods = (replies.get("modules") or {}).get("modules") or []
+    running = sum(1 for m in mods if m.get("running"))
+    title = f"MODULES ({running}/{len(mods)})"
     if not mods:
-        return [("text", "No modules", True)]
+        return _screen(title, [("text", "No modules", True)])
     sel = sel % len(mods)
     rows = []
     if note:
@@ -216,7 +226,7 @@ def modules_rows(replies, sel, note=None):
         mark = ">" if i == sel else " "
         rows.append(("pair", f"{mark} {m.get('name', '?')}",
                      "running" if m.get("running") else "stopped", i != sel))
-    return rows
+    return _screen(title, rows)
 
 
 def capture_rows(replies):
@@ -236,9 +246,10 @@ def capture_rows(replies):
     for c in (replies.get("eviltwin") or {}).get("captures") or []:
         rows.append(("pair", f"eap {c.get('username') or '?'}"[:20],
                      (c.get("essid") or "")[:12], False))
+    title = f"CAPTURES ({len(rows)})"
     if not rows:
-        return [("text", "No captures yet", True)]
-    return rows
+        return _screen(title, [("text", "No captures yet", True)])
+    return _screen(title, rows)
 
 
 def toggle_module(client, replies, sel):

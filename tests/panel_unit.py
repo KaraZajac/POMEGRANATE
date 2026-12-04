@@ -158,10 +158,11 @@ def main():
     c("ap_rows lists each AP with channel + security (hidden SSID named)",
       ("pair", "CorpNet", "c6 wpa2", False) in ar and
       ("pair", "<hidden>", "c36 open", False) in ar, f"ar={ar}")
-    c("ap_rows on an empty survey says so",
-      panel.ap_rows({"status": {"ok": True},
-                     "recon": {"ok": True, "access_points": []}})
-      == [("text", "No access points seen", True)])
+    ar_empty = panel.ap_rows({"status": {"ok": True},
+                              "recon": {"ok": True, "access_points": []}})
+    c("ap_rows on an empty survey titles the screen and says so",
+      ("text", "ACCESS POINTS (0)", False) in ar_empty and
+      ("text", "No access points seen", True) in ar_empty, f"ar_empty={ar_empty}")
     c("ap_rows on an unreachable core says so",
       panel.ap_rows({"status": {"ok": False, "error": "x"}})[0][1]
       .startswith("pomegranated"))
@@ -170,10 +171,11 @@ def main():
     c("station_rows shows association and probe counts",
       ("pair", "aa:bb:cc:dd:ee:01", "-> 50:4f:4d", False) in sr and
       ("pair", "aa:bb:cc:dd:ee:02", "probes 2", False) in sr, f"sr={sr}")
-    c("station_rows on an empty survey says so",
-      panel.station_rows({"status": {"ok": True},
-                          "recon": {"ok": True, "stations": []}})
-      == [("text", "No stations seen", True)])
+    sr_empty = panel.station_rows({"status": {"ok": True},
+                                   "recon": {"ok": True, "stations": []}})
+    c("station_rows on an empty survey titles the screen and says so",
+      ("text", "STATIONS (0)", False) in sr_empty and
+      ("text", "No stations seen", True) in sr_empty, f"sr_empty={sr_empty}")
 
     # --- modules_rows / toggle_module (the start/stop screen) -------------
     modreply = {"status": {"ok": True},
@@ -225,9 +227,19 @@ def main():
       ("pair", "handshake CorpNet", "abc123de", False) in cr and
       ("pair", "login alice", "deadbeef", False) in cr and
       ("pair", "eap bob", "Corp-EAP", False) in cr, f"cr={cr}")
-    c("capture_rows on nothing says so",
-      panel.capture_rows({"status": {"ok": True}})
-      == [("text", "No captures yet", True)])
+    cr_empty = panel.capture_rows({"status": {"ok": True}})
+    c("capture_rows on nothing titles the screen and says so",
+      ("text", "CAPTURES (0)", False) in cr_empty and
+      ("text", "No captures yet", True) in cr_empty, f"cr_empty={cr_empty}")
+
+    # --- the screen titles (orientation as Next cycles the five views) ----
+    c("each screen is titled with its name and count",
+      ("text", "OVERVIEW", False) in panel.overview_rows(active) and
+      ("text", "ACCESS POINTS (2)", False) in panel.ap_rows(reach) and
+      ("text", "STATIONS (2)", False) in panel.station_rows(reach) and
+      ("text", "MODULES (1/2)", False) in panel.modules_rows(modreply, 0) and
+      ("text", "CAPTURES (3)", False) in panel.capture_rows(caps),
+      "a screen title is missing")
 
     # --- the inline Client (framing against a fake socket) ----------------
     addr = b"\0pompanel-" + str(os.getpid()).encode()

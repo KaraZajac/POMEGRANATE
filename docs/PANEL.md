@@ -10,9 +10,10 @@ nothing.
 
 ## What it shows
 
-Five screens. **Next** (View) cycles through them, **Back** returns home (and
-closes the app from home), **Refresh** re-reads now; refreshed every couple of
-seconds:
+Five screens, each headed with its name — and a count on the lists (`ACCESS
+POINTS (5)`, `MODULES (3/9)`) — so it is clear which one **Next** has reached.
+**Next** (View) cycles through them, **Back** returns home (and closes the app
+from home), **Refresh** re-reads now; refreshed every couple of seconds:
 
 - **Home** — the overview: the **engagement** (its name, or `none (idle)`),
   **recon** (`N APs, M stations` and the channel while scanning, or `off`), the
