@@ -24,6 +24,7 @@ from . import __version__, firewall, interfaces, uplink
 from . import engagement as eng
 from . import engagementlog
 from . import module as module_mod
+from . import apwatch as _apwatch        # noqa: F401 (registers the module)
 from . import capture as _capture        # noqa: F401 (registers the module)
 from . import deauth as _deauth          # noqa: F401 (registers the module)
 from . import dhcp as _dhcp              # noqa: F401 (registers the module)
@@ -139,6 +140,13 @@ class Daemon:
             return {"ok": False, "error": "recon not available"}
         return {"ok": True, "status": r.status(), **r.picture()}
 
+    def recon_picture(self):
+        """recon's live picture (access points + stations), or None if recon is
+        not built — the data source the blue detectors reason over, as a client
+        would read it, so a detector never touches the radio itself."""
+        r = self._modules.get("recon")
+        return r.picture() if r is not None else None
+
     def h_capture(self, req):
         cap = self._modules.get("capture")
         if cap is None:
@@ -174,6 +182,15 @@ class Daemon:
         downgradable = [a for a in aps if a.get("transition")]
         return {"ok": True, "access_points": aps,
                 "downgradable": downgradable, "count": len(downgradable)}
+
+    def h_apwatch(self, req):
+        """the blue evil-twin / rogue-AP detector: its findings over recon's
+        current picture, and the alerts it has raised."""
+        g = self._modules.get("apwatch")
+        if g is None:
+            return {"ok": False, "error": "apwatch not available"}
+        return {"ok": True, "status": g.status(), "findings": g.findings(),
+                "alerts": g.alerts()}
 
     def h_interfaces(self, req):
         roles = roles_mod.Roles(self.state_dir)
@@ -310,6 +327,7 @@ class Daemon:
         "dhcp": h_dhcp,
         "eviltwin": h_eviltwin,
         "downgrade": h_downgrade,
+        "apwatch": h_apwatch,
         "interfaces": h_interfaces,
         "set-role": h_set_role,
         "engagement": h_engagement,
@@ -326,7 +344,7 @@ class Daemon:
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "interfaces",
                           "modules", "module.status", "recon", "capture",
-                          "portal", "dhcp", "eviltwin", "downgrade",
+                          "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "engagement", "engagement.log", "scope.check"})
 
     def handle(self, req, authenticated=False):

@@ -116,10 +116,23 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       client down needs an SAE-speaking emulated client (FlipperOneEmu work), so the finding is what
       this delivers, verified on host and on the device.)
 
-## M5: Blue modules ☐
-- ☐ Detect rogue / evil-twin access points (duplicate SSID/BSSID, signal and fingerprint
+## M5: Blue modules ◐
+- ◐ Detect rogue / evil-twin access points (duplicate SSID/BSSID, signal and fingerprint
       anomalies), deauth floods, Karma/MANA responders, Pineapple-like behaviour.
-- ☐ Alerts on the device's screen; shares the recon picture with the red side.
+      (Increment 1: the evil-twin / rogue-AP detector — `apwatch` (side=blue, owns no radio,
+      transmits nothing) runs `apdetect`'s pure heuristics over recon's access-point picture.
+      It flags a single SSID advertised with mismatched security — an OPEN twin of a secured
+      network (high), a WPA2/WPA3 suite-mismatched twin (high) — and a consistent duplicate
+      SSID as context, raising nothing on the emulator's four genuine, distinctly-named
+      networks (no false positives; the locally-administered `02:` MAC bit is an attribute,
+      not an alarm). It watches the picture, logs each new finding once as an `apwatch.alert`,
+      and serves them over the `apwatch` op / `pomctl apwatch`. The live two-Flipper
+      red-against-blue catch over the shared airspace, deauth-flood detection, and Karma/MANA
+      are the next increments.)
+- ◐ Alerts on the device's screen; shares the recon picture with the red side.
+      (The shared recon picture both sides read is in place — `Daemon.recon_picture()`, which
+      `apwatch` reads without touching the radio — and the detector already keeps an alert
+      history; surfacing alerts on the device screen comes with the UIs, M6.)
 
 ## M6: The two clients ☐
 - ☐ FlipCTL panel app: start/stop, the live picture, captures and alerts, on the screen.

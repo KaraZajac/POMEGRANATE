@@ -150,6 +150,17 @@ suites and whether management-frame protection is required — and flags the net
 transition mode, the ones a WPA2-only twin can lure a WPA3 client down from. See
 [docs/RED.md](docs/RED.md).
 
+**M5 — the blue side — has begun.** The first blue module, the **evil-twin /
+rogue-access-point detector** (`apwatch`), reasons over the very same recon
+survey the red side does: it watches the live access-point picture and flags a
+single SSID advertised with mismatched security — an OPEN twin of a secured
+network, or a WPA2 twin of a WPA3 one — as an evil-twin lure, while staying quiet
+on genuine, consistently-configured networks (no false positives on the
+emulator's four real APs). It owns no radio and transmits nothing — the blue
+mirror of the rogue AP, raising findings and logging alerts instead of putting
+energy on the air. The shared recon picture both sides read is now in place
+(`Daemon.recon_picture()`). See [docs/BLUE.md](docs/BLUE.md).
+
 See [PLAN.md](PLAN.md) for the order of work.
 
 ## License
