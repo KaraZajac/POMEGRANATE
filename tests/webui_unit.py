@@ -98,6 +98,10 @@ def main():
     c("the page carries the report action (fetches engagement.report, downloads .md)",
       report_ui)
 
+    # 3g. the WiGLE export is present: it fetches the open wigle op and downloads
+    wigle_ui = all(s in page for s in ("wigleDownload", '"wigle"', 'id="wigle-dl"'))
+    c("the page carries the WiGLE export (fetches wigle, downloads .csv)", wigle_ui)
+
     # 3c. every element id the script looks up exists in the markup (catches a
     #     script/DOM drift -- e.g. a renamed header element -- with no browser)
     looked_up = set(re.findall(r'getElementById\(["\']([^"\']+)["\']\)', page))
@@ -248,6 +252,14 @@ def main():
               and "SOW-RPT" in rmd and "Rpt-*" in rmd and "## Timeline" in rmd,
               f"ok={rep.get('ok')} authz={r_eng.get('authorization')!r} "
               f"md_len={len(rmd)}")
+
+            # 13. the open wigle op builds a WiGLE CSV over HTTP, no token
+            wig = HTTPClient("127.0.0.1", port).call("wigle")
+            c("the wigle op builds a WiGLE CSV over HTTP, no token",
+              wig.get("ok") is True
+              and (wig.get("csv") or "").startswith("WigleWifi-1.4")
+              and "MAC,SSID,AuthMode" in (wig.get("csv") or ""),
+              f"ok={wig.get('ok')} count={wig.get('count')}")
         finally:
             srv.shutdown()
             srv.server_close()

@@ -254,6 +254,8 @@
   /* the engagement report: an action row and the Markdown preview */
   .report-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .report-actions .hint { color:var(--faint); font-size:12px; }
+  .ap-export { margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .ap-export .hint { color:var(--faint); font-size:12px; }
   .report-pre {
     margin:16px 0 0; padding:16px 18px; max-height:460px; overflow:auto;
     background:var(--panel); border:1px solid var(--border); border-radius:10px;
@@ -361,6 +363,10 @@
     <div>
       <h2>Access points <span class="count" id="ap-count"></span></h2>
       <div id="aps"><div class="muted">reading&hellip;</div></div>
+      <div class="ap-export">
+        <button class="btn" id="wigle-dl">Download WiGLE .csv</button>
+        <span class="hint" id="wigle-hint"></span>
+      </div>
     </div>
     <div>
       <h2>Stations <span class="count" id="sta-count"></span></h2>
@@ -917,6 +923,25 @@ async function copyReport() {
   catch (e) { toast("copy unavailable — select the text to copy", "err"); }
 }
 
+// WiGLE CSV export of the recon survey (open op; the position geotags it).
+async function wigleDownload(btn) {
+  if (btn) btn.disabled = true;
+  const hint = document.getElementById("wigle-hint");
+  hint.textContent = "building…";
+  const r = await api("wigle");
+  if (btn) btn.disabled = false;
+  if (!r || r.ok !== true || !r.csv) {
+    hint.textContent = (r && r.error) ? r.error : "could not export"; return;
+  }
+  const blob = new Blob([r.csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = el("a"); a.href = url; a.download = "pomegranate-survey.wigle.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  hint.textContent = (r.count || 0) + " APs exported";
+  toast("WiGLE CSV downloaded", "ok");
+}
+
 // --- the refresh loop -----------------------------------------------------
 function render(r) {
   setStatus(r.status);
@@ -1009,6 +1034,7 @@ document.getElementById("portal-message").addEventListener("input", updatePortal
 document.getElementById("report-generate").addEventListener("click", function () { generateReport(this); });
 document.getElementById("report-download").addEventListener("click", downloadReport);
 document.getElementById("report-copy").addEventListener("click", copyReport);
+document.getElementById("wigle-dl").addEventListener("click", function () { wigleDownload(this); });
 setInterval(tickUpdated, 1000);
 updateScopePlaceholder();
 updatePortalPreview();

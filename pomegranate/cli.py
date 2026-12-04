@@ -113,6 +113,8 @@ def _print(cmd, resp):
         if cmd == "location" and not resp.get("gnss"):
             print("  (modem GNSS not available; set a manual fix with "
                   "set-location)")
+    elif cmd == "wigle":
+        print(resp.get("csv", ""), end="")
     elif cmd == "capture":
         st = resp.get("status", {})
         print(f"capture: {'running' if st.get('running') else 'stopped'}"
@@ -294,6 +296,8 @@ def _request(args):
         return "set-location", {"lat": args.lat, "lon": args.lon,
                                 "alt": args.alt, "label": args.label,
                                 "clear": args.clear}
+    if c == "wigle":
+        return "wigle", {}
     if c == "modules":
         return "modules", {}
     if c == "recon":
@@ -384,6 +388,7 @@ def _build_parser():
     sl.add_argument("--label", default=None, help="a name for the site")
     sl.add_argument("--clear", action="store_true",
                     help="clear the manual position")
+    sub.add_parser("wigle", help="export the recon survey as WiGLE CSV")
     sub.add_parser("modules", help="the modules and what each is")
     sub.add_parser("recon", help="the live recon picture (APs and stations)")
     sub.add_parser("capture", help="captured handshakes and PMKIDs (hashcat 22000)")

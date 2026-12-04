@@ -27,6 +27,7 @@ from . import engagementlog
 from . import location as location_mod
 from . import module as module_mod
 from . import report as report_mod
+from . import wigle as wigle_mod
 from . import apwatch as _apwatch        # noqa: F401 (registers the module)
 from . import capture as _capture        # noqa: F401 (registers the module)
 from . import deauth as _deauth          # noqa: F401 (registers the module)
@@ -116,6 +117,14 @@ class Daemon:
         self.log_event(event="location.set", lat=fix["lat"], lon=fix["lon"],
                        label=fix["label"])
         return {"ok": True, "position": self.location.current()}
+
+    def h_wigle(self, req):
+        """the recon survey as WiGLE CSV (open; the position geotags it)"""
+        r = self._modules.get("recon")
+        aps = (r.picture().get("access_points") if r else None) or []
+        csv = wigle_mod.to_csv(aps, position=self.location.current(),
+                               app_release=__version__)
+        return {"ok": True, "csv": csv, "count": len(aps)}
 
     # --- modules (recon is the first) ----------------------------------
 
@@ -378,6 +387,7 @@ class Daemon:
         "uplink": h_uplink,
         "location": h_location,
         "set-location": h_set_location,
+        "wigle": h_wigle,
         "modules": h_modules,
         "module.status": h_module_status,
         "module.start": h_module_start,
@@ -407,7 +417,7 @@ class Daemon:
     # else — role and engagement changes, and the token itself — is gated, so
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "location",
-                          "interfaces",
+                          "wigle", "interfaces",
                           "modules", "module.status", "recon", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",

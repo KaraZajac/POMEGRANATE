@@ -47,7 +47,9 @@ them out on one page:
 - **Access points** and **Stations** — recon's full tables: each AP's SSID,
   BSSID, channel, band, security suite (with a `downgrade` badge on a WPA2/WPA3
   transition network) and signal; each station's MAC, leaked device name, what
-  it is probing or associated to, and signal.
+  it is probing or associated to, and signal. A **Download WiGLE .csv** under the
+  access-point table exports the survey in the WiGLE wardriving format, geotagged
+  by the current position (open op, no token) — `pomctl wigle` gives the same CSV.
 - **Captures** — the evidence the red modules collect, grouped: handshakes /
   PMKIDs, captive-portal logins, and enterprise (EAP) credentials — each by what
   it is and a short content hash, **never the plaintext** (the plaintext stays an
