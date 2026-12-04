@@ -198,8 +198,11 @@ core's transmit gate still decides — a refusal just toasts), the scope's allow
 lists (by `ssid` / `bssid` / `client` / `net` / `channel`) are removable chips with
 an add row (`scope.add` / `scope.remove`), and the portal page's title and message
 are edited with a live preview of what a landed client sees, saved through
-`module.configure`. Report generation follows, reusing that unlock. See
-[docs/WEBUI.md](docs/WEBUI.md).
+`module.configure`. Finally the **engagement report** — the client deliverable the
+core builds from the log (the authorization and scope on the cover, a timeline of
+what was done, and the captures by content hash) — is generated and downloaded as
+Markdown from the browser, the same document `pomctl report` prints. With it the
+web UI (M6) is complete. See [docs/WEBUI.md](docs/WEBUI.md).
 
 See [PLAN.md](PLAN.md) for the order of work.
 

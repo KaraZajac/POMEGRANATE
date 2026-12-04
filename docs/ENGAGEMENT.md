@@ -74,6 +74,11 @@ cover, a timeline of what was done, the findings per module, and the captures. R
 generation is a core feature (M6), because the write-up is where an assessment's time
 actually goes.
 
+It is built by `pomegranate/report.py` — pure: the engagement, its log and the captures in, a
+structured report and a Markdown rendering out — and served over the open `engagement.report`
+API op, so every client emits the identical document: `bin/pomctl report` prints it, and the
+web UI ([WEBUI.md](WEBUI.md)) previews it and downloads it as Markdown.
+
 ## Fail-closed, in one place
 
 The defaults all fail toward doing nothing: no engagement, no transmitting; empty allow-list,

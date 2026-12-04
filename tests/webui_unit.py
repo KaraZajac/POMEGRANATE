@@ -13,7 +13,8 @@ read-only page never embeds the first-run token; ``GET /health`` is still JSON;
 the whole read-only data path the page reads answers over HTTP with no token;
 and the token-gated write paths the page drives — start/stop a module, the scope
 editor (scope.add / scope.remove) and the portal page editor (module.configure) —
-are refused without the token and round-trip with it. Standard library only; well
+are refused without the token and round-trip with it; and the engagement.report op
+(open) builds a Markdown client report from the log. Standard library only; well
 under a second.
 """
 import http.client
@@ -88,6 +89,14 @@ def main():
                     'id="portal-save"', 'id="pv-title"'))
     c("the page carries the portal page editor (reads portal, writes module.configure)",
       portal_ui)
+
+    # 3f. the report action is present: it fetches engagement.report and offers
+    #     the returned Markdown as a download
+    report_ui = all(s in page for s in ("renderReport", '"engagement.report"',
+                    'id="report-generate"', 'id="report-download"',
+                    'id="report-pre"'))
+    c("the page carries the report action (fetches engagement.report, downloads .md)",
+      report_ui)
 
     # 3c. every element id the script looks up exists in the markup (catches a
     #     script/DOM drift -- e.g. a renamed header element -- with no browser)
@@ -221,6 +230,24 @@ def main():
               and p_st.get("message") == "Sign in with your Acme ID to get online.",
               f"no_tok_auth={p_no_tok.get('auth')} saved={p_saved.get('ok')} "
               f"title={p_st.get('title')!r} msg={p_st.get('message')!r}")
+
+            # 12. the engagement report op (open, no token) assembles the
+            #     engagement + its log into a structured report and a Markdown
+            #     rendering the browser downloads.
+            HTTPClient("127.0.0.1", port, token=tok).call(
+                "engagement.open", name="webui-report", authorization="SOW-RPT")
+            HTTPClient("127.0.0.1", port, token=tok).call(
+                "scope.add", list="allow", kind="ssid", value="Rpt-*")
+            rep = HTTPClient("127.0.0.1", port).call("engagement.report")
+            rmd = rep.get("markdown") or ""
+            r_eng = (rep.get("report") or {}).get("engagement") or {}
+            c("engagement.report (open) builds a Markdown client report from the log",
+              rep.get("ok") is True
+              and r_eng.get("authorization") == "SOW-RPT"
+              and rmd.startswith("# POMEGRANATE engagement report")
+              and "SOW-RPT" in rmd and "Rpt-*" in rmd and "## Timeline" in rmd,
+              f"ok={rep.get('ok')} authz={r_eng.get('authorization')!r} "
+              f"md_len={len(rmd)}")
         finally:
             srv.shutdown()
             srv.server_close()

@@ -159,8 +159,8 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       and the nav became a cycle (Next steps through the five screens) to fit it; confirmed
       on-device incl. a staged portal login shown as `login alice`. **M6 panel bullet 1 is now
       functionally complete** (overview + recon drill-downs + start/stop + captures). Web UI
-      (bullet 2) + report generation (bullet 3) remain.)
-- ◐ Web UI served by the core: the deep work (scope editing, portal design, captures, report).
+      (bullet 2) and report generation (bullet 3) followed, completing M6's clients.)
+- ☑ Web UI served by the core: the deep work (scope editing, portal design, captures, report).
       (Increment 1: the read-only dashboard — a single self-contained page
       (`pomegranate/webui.html`, no external resources) that the core serves from
       `GET /` on its management-only HTTP transport, and that is a browser client of
@@ -199,8 +199,21 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       once, not per poll; Revert re-reads). Host-tested (module.configure is
       token-gated over HTTP and the open `portal` op reflects the saved
       title/message) and the edit->preview->save flow confirmed in a headless
-      browser. **Only report generation (bullet 3) now remains of the web UI.**)
-- ☐ Report generation from the engagement log.
+      browser. Increment 5: report generation (bullet 3) -- the client deliverable,
+      built BY THE CORE from the log, not the browser. A pure `pomegranate/report.py`
+      (engagement + log + captures in; a structured report + a Markdown rendering
+      out -- the authorization + scope on the cover, a timeline from the log, a
+      summary, and the captures by content hash) behind a new OPEN op
+      `engagement.report`. The web UI's Report section fetches it on demand, shows
+      the Markdown, and downloads it as a real `.md` (or copies it); `bin/pomctl
+      report` prints the same document, so every client emits an identical report.
+      Host-tested: tests/report_unit.py (the pure builder -- cover/scope/summary/
+      timeline/capture-mapping/hash-shortening/Markdown-escaping/empty case) +
+      webui_unit (the open op over HTTP builds the report from the log). The
+      generate -> preview -> download-a-real-file flow confirmed in a headless
+      browser. **The web UI (M6 bullet 2) is complete.**)
+- ☑ Report generation from the engagement log (core `report.py` + the open
+      `engagement.report` op; the web UI downloads it, `pomctl report` prints it).
 
 ## M7: The wired side ☐
 - ☐ Two-port inline bridge (a device and its wall port), for 802.1X / NAC-bypass testing.

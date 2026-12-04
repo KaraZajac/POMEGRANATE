@@ -60,7 +60,8 @@ correctness property (see [ENGAGEMENT.md](ENGAGEMENT.md)).
   actions and captures join them as those land. It is the evidence trail the report is built
   from.
 - **`pomctl`**: `engagement-open` / `engagement` / `engagement-close`, `scope` /
-  `scope-add` / `scope-rm` / `scope-check`, and `log`.
+  `scope-add` / `scope-rm` / `scope-check`, `log`, and `report` (the Markdown
+  client report, from the open `engagement.report` op).
 
 ### Increment 3 — the second transport and the token
 

@@ -237,6 +237,8 @@ def _print(cmd, resp):
                      if k not in ("ts", "mono", "pos", "event")}
             tail = ("  " + json.dumps(extra)) if extra else ""
             print(f"{row.get('ts', '')}  {row.get('event', '?')}{tail}")
+    elif cmd == "report":
+        print(resp.get("markdown", ""), end="")
 
 
 def _request(args):
@@ -266,6 +268,8 @@ def _request(args):
         return "scope.check", {"kind": args.kind, "value": args.value}
     if c == "log":
         return "engagement.log", {"limit": args.n}
+    if c == "report":
+        return "engagement.report", {}
     if c == "token":
         return "token", {}
     if c == "firewall":
@@ -434,6 +438,8 @@ def _build_parser():
     lg = sub.add_parser("log", help="the engagement log")
     lg.add_argument("-n", type=int, default=None, dest="n",
                     help="show only the last N entries")
+    sub.add_parser("report",
+                   help="build the engagement report (Markdown, from the log)")
     return ap
 
 

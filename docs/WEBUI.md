@@ -52,6 +52,13 @@ them out on one page:
   PMKIDs, captive-portal logins, and enterprise (EAP) credentials — each by what
   it is and a short content hash, **never the plaintext** (the plaintext stays an
   on-device evidence file; only a username and a hash reach the API and the log).
+- **Report** — the client deliverable, built **by the core** from the
+  engagement's append-only log. **Generate report** fetches `engagement.report`
+  (an open op — the same evidence the dashboard already shows), renders the
+  Markdown in place, and offers it as a **`.md` download** (named for the
+  engagement) or a **copy**: the authorization and scope on the cover, a timeline
+  of what was done, a summary, and the captures by content hash. The same report
+  comes from `bin/pomctl report`.
 
 The connection pill shows `live` or `unreachable`; a banner names the reason when
 the core cannot be reached. A second pill shows `read-only` or `unlocked`.
@@ -91,6 +98,12 @@ token (above), all on the one unlock. `api(op, args)` adds the `Authorization: B
 header whenever a token is held, so one code path serves both the open polls and
 the gated writes — the core enforces which ops require it.
 
+The **report** is an open op: the browser fetches `engagement.report` on demand
+(not in the poll), shows the Markdown as text, and builds the `.md` download
+client-side with a `Blob`. The core assembles it in `pomegranate/report.py` (pure:
+engagement + log + captures in, a structured report and a Markdown rendering out),
+so the web UI and `pomctl report` emit the identical document.
+
 ## Reaching it
 
 The core serves the UI on the management address(es) at the HTTP port (8730 by
@@ -124,7 +137,14 @@ python3 tests/webui_unit.py   # the core serves the page as text/html; it is
                               # round-trips, and the open read path + scope.check
                               # reflect it; and the portal editor's module.configure
                               # is token-gated and the open portal op reflects the
-                              # saved title/message
+                              # saved title/message; and the open engagement.report
+                              # op builds a Markdown client report from the log
+```
+
+```
+python3 tests/report_unit.py  # the pure report builder: cover, scope, summary,
+                              # timeline, capture mapping, hash shortening,
+                              # Markdown escaping, and the empty-engagement case
 ```
 
 Being plain HTTP, the web UI is **fully host-testable** — no FlipCTL runtime and
@@ -135,14 +155,19 @@ interaction** are confirmed in a headless browser (driven over the DevTools
 Protocol) against a core seeded with a representative picture (an open-twin, a
 deauth flood, five APs, three stations, captures, a populated scope, and the portal
 page) and the token gate: the unlock → verify flow runs, a module flips state, a
-scope entry is added through the form and removed by its chip, and the portal
-title/message is edited (the preview tracking the inputs) and saved — each with its
-toast, and the browser console clean. The data and the calls that drive it are the
-same shapes the unit test checks against the live core.
+scope entry is added through the form and removed by its chip, the portal
+title/message is edited (the preview tracking the inputs) and saved, and the report
+is generated and **downloaded as a real `.md` file** — each with its toast, and the
+browser console clean. The data and the calls that drive it are the same shapes the
+unit test checks against the live core.
 
 ## Next
 
-- **Report generation** — build a client report from the engagement log
-  (`docs/ENGAGEMENT.md`): the last of the web UI's work (M6 bullet 3).
-- **Richer portal templating** — beyond the title and message, selectable
-  field sets and theming for the sign-in page (a `portal.py` increment).
+The web UI's planned work (M6) is complete: the read-only dashboard, the
+token-gated controls (start/stop, scope, portal), and the engagement report.
+Further ideas, none blocking:
+
+- **Richer portal templating** — beyond the title and message, selectable field
+  sets and theming for the sign-in page (a `portal.py` increment).
+- **Report polish in the browser** — print / PDF styling and per-section
+  filtering of the generated report.

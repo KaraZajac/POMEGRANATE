@@ -4,9 +4,9 @@
      its HTTP transport (management interface only). A self-contained page (no
      external resources, for an offline device): it is a client of POST /api,
      exactly as the panel app is a client of the Unix socket. It is the live
-     dashboard plus the token-gated controls: start / stop a module, edit the
-     engagement's scope and design the portal sign-in page. Report generation
-     follows. -->
+     dashboard plus the token-gated controls (start / stop a module, edit the
+     engagement's scope, design the portal sign-in page) and the engagement
+     report, built by the core from the log and downloaded from the browser. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -243,6 +243,15 @@
     background:#fff; color:#1a1a1a; }
   .signin-btn { width:100%; padding:10px; border:0; border-radius:8px;
     background:#c0392b; color:#fff; font-size:14px; cursor:default; }
+  /* the engagement report: an action row and the Markdown preview */
+  .report-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .report-actions .hint { color:var(--faint); font-size:12px; }
+  .report-pre {
+    margin:16px 0 0; padding:16px 18px; max-height:460px; overflow:auto;
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    font-family:var(--mono); font-size:12.5px; line-height:1.5; color:var(--text);
+    white-space:pre-wrap; word-break:break-word;
+  }
   footer {
     max-width:1120px; margin:0 auto; padding:0 20px 30px; color:var(--faint);
     font-size:11.5px; display:flex; justify-content:space-between; gap:12px;
@@ -355,6 +364,17 @@
     <h2>Captures <span class="count" id="cap-count"></span></h2>
     <div id="captures"><div class="muted">reading&hellip;</div></div>
   </section>
+
+  <section class="block">
+    <h2>Report</h2>
+    <div class="report-actions">
+      <button class="btn" id="report-generate">Generate report</button>
+      <button class="btn" id="report-download" disabled>Download .md</button>
+      <button class="btn" id="report-copy" disabled>Copy</button>
+      <span class="hint" id="report-hint">build a client report from the engagement log</span>
+    </div>
+    <pre class="report-pre" id="report-pre" hidden></pre>
+  </section>
 </main>
 
 <footer>
@@ -390,6 +410,10 @@ let lastUpdate = 0;
 // poll never wipes a half-typed edit); portalBaseline backs Revert.
 let portalReady = false;
 let portalBaseline = { title:"", message:"" };
+// the engagement report is built on demand (not polled); the last Markdown built
+// backs Download / Copy.
+let reportMarkdown = "";
+let reportName = "engagement";
 
 // The token is per-viewer: it lives in this tab's sessionStorage only, is never
 // sent to the core except as the Bearer header, and is never written into the
@@ -837,6 +861,54 @@ function renderCaptures(r) {
   groups.forEach(g => host.appendChild(g));
 }
 
+// --- report (the client deliverable, built by the core from the log) ------
+// engagement.report is an open op: it assembles the engagement, its log and the
+// captures (all already readable) into a structured report + a Markdown render.
+// Built on demand (a button, not the poll); shown as text and offered as a .md
+// download. No token — it is the same data the dashboard already shows.
+function renderReport(r) {
+  const eng = (r.engagement || {}).engagement;
+  document.getElementById("report-generate").disabled = !eng;
+  if (!eng && !reportMarkdown)
+    document.getElementById("report-hint").textContent =
+      "open an engagement to generate its report";
+}
+async function generateReport(btn) {
+  if (btn) btn.disabled = true;
+  document.getElementById("report-hint").textContent = "building the report…";
+  const r = await api("engagement.report");
+  if (btn) btn.disabled = false;
+  if (!r || r.ok !== true) {
+    document.getElementById("report-hint").textContent =
+      (r && r.error) ? r.error : "could not build the report";
+    return;
+  }
+  reportMarkdown = r.markdown || "";
+  reportName = ((r.report || {}).engagement || {}).id || "engagement";
+  const pre = document.getElementById("report-pre");
+  pre.textContent = reportMarkdown;            // text, never markup
+  pre.hidden = !reportMarkdown;
+  document.getElementById("report-download").disabled = !reportMarkdown;
+  document.getElementById("report-copy").disabled = !reportMarkdown;
+  const g = (r.report || {}).generated || "";
+  document.getElementById("report-hint").textContent =
+    "generated" + (g ? " " + g : "") + " — download or copy the Markdown";
+}
+function downloadReport() {
+  if (!reportMarkdown) return;
+  const blob = new Blob([reportMarkdown], { type: "text/markdown" });
+  const url = URL.createObjectURL(blob);
+  const a = el("a"); a.href = url; a.download = reportName + "-report.md";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast("report downloaded", "ok");
+}
+async function copyReport() {
+  if (!reportMarkdown) return;
+  try { await navigator.clipboard.writeText(reportMarkdown); toast("report copied", "ok"); }
+  catch (e) { toast("copy unavailable — select the text to copy", "err"); }
+}
+
 // --- the refresh loop -----------------------------------------------------
 function render(r) {
   setStatus(r.status);
@@ -849,6 +921,7 @@ function render(r) {
   renderAPs(r);
   renderStations(r);
   renderCaptures(r);
+  renderReport(r);
   lastUpdate = Date.now();
 }
 async function refreshAll() {
@@ -925,6 +998,9 @@ document.getElementById("portal-save").addEventListener("click", function () { s
 document.getElementById("portal-revert").addEventListener("click", revertPortal);
 document.getElementById("portal-title").addEventListener("input", updatePortalPreview);
 document.getElementById("portal-message").addEventListener("input", updatePortalPreview);
+document.getElementById("report-generate").addEventListener("click", function () { generateReport(this); });
+document.getElementById("report-download").addEventListener("click", downloadReport);
+document.getElementById("report-copy").addEventListener("click", copyReport);
 setInterval(tickUpdated, 1000);
 updateScopePlaceholder();
 updatePortalPreview();

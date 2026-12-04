@@ -11,6 +11,7 @@ Everything else in POMEGRANATE is a client of this service.
 import argparse
 import hmac
 import http.server
+import datetime
 import json
 import os
 import secrets
@@ -24,6 +25,7 @@ from . import __version__, firewall, interfaces, uplink
 from . import engagement as eng
 from . import engagementlog
 from . import module as module_mod
+from . import report as report_mod
 from . import apwatch as _apwatch        # noqa: F401 (registers the module)
 from . import capture as _capture        # noqa: F401 (registers the module)
 from . import deauth as _deauth          # noqa: F401 (registers the module)
@@ -294,6 +296,28 @@ class Daemon:
         return {"ok": True, "log": engagementlog.read(e.log_path,
                                                        req.get("limit"))}
 
+    def h_engagement_report(self, req):
+        e = self._store().active()
+        if e is None:
+            return {"ok": False, "error": "no active engagement"}
+        cap = self._modules.get("capture")
+        portal = self._modules.get("portal")
+        evil = self._modules.get("eviltwin")
+        captures = {
+            "handshakes": cap.captures() if cap else [],
+            "portal": portal.captures() if portal else [],
+            "eap": evil.captures() if evil else [],
+        }
+        ok, _ = e.can_transmit()
+        eng_dict = e.to_dict()
+        eng_dict["can_transmit"] = ok
+        generated = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        model = report_mod.build(eng_dict, engagementlog.read(e.log_path),
+                                 captures, version=__version__,
+                                 generated=generated)
+        return {"ok": True, "report": model,
+                "markdown": report_mod.to_markdown(model)}
+
     def _scope_edit(self, req, op):
         e = self._store().active()
         if e is None:
@@ -346,6 +370,7 @@ class Daemon:
         "engagement.open": h_engagement_open,
         "engagement.close": h_engagement_close,
         "engagement.log": h_engagement_log,
+        "engagement.report": h_engagement_report,
         "scope.add": h_scope_add,
         "scope.remove": h_scope_remove,
         "scope.check": h_scope_check,
@@ -358,7 +383,7 @@ class Daemon:
                           "modules", "module.status", "recon", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
-                          "scope.check"})
+                          "engagement.report", "scope.check"})
 
     def handle(self, req, authenticated=False):
         """dispatch one request. @authenticated is true for a Unix-socket peer
