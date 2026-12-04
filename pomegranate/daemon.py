@@ -34,6 +34,7 @@ from . import portal as _portal          # noqa: F401 (registers the module)
 from . import recon as _recon            # noqa: F401 (registers the module)
 from . import rogueap as _rogueap        # noqa: F401 (registers the module)
 from . import roles as roles_mod
+from . import webui
 from .api import DEFAULT_HTTP_PORT, recv_line, sock_path
 
 
@@ -593,11 +594,27 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         return False
 
     def do_GET(self):
-        if self.path in ("/", "/health"):
+        if self.path in ("/", "/ui", "/index.html"):
+            self._serve_ui()
+        elif self.path == "/health":
             self._send(200, {"ok": True, "service": "pomegranated",
                              "version": __version__})
         else:
             self._send(404, {"ok": False, "error": "not found"})
+
+    def _serve_ui(self):
+        """serve the web UI page (the second client, served by the core)"""
+        try:
+            body = webui.page_bytes()
+        except OSError as e:
+            self._send(500, {"ok": False, "error": f"web UI unavailable: {e}"})
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", webui.CONTENT_TYPE)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         if self.path != "/api":

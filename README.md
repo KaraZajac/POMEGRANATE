@@ -180,6 +180,19 @@ credentials, by content hash, never the plaintext. Its view logic and socket
 client are pure and host-tested, and it is confirmed rendering and navigating on
 the emulated Flipper One. See [docs/PANEL.md](docs/PANEL.md).
 
+The second client, the **web UI**, has begun — and it is **served by the core
+itself**, over the management-only HTTP transport, so the browser is for the deep
+work while the device still stands alone. It is a single self-contained page (no
+external resources, for an offline device) that is a browser client of `POST /api`
+exactly as the panel is a socket client. The first increment is the read-only
+dashboard: the engagement and recon / uplink / firewall status, the blue
+detectors' threats worst-first, every module's side and state, recon's full
+access-point and station tables, and the captures by content hash — polled live
+and rendered XSS-safe. Being plain HTTP, it is fully host-tested end to end over a
+loopback core, no emulator, with the rendering confirmed in a browser. Start/stop,
+scope editing, portal design and report generation follow. See
+[docs/WEBUI.md](docs/WEBUI.md).
+
 See [PLAN.md](PLAN.md) for the order of work.
 
 ## License

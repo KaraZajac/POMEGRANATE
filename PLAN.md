@@ -160,7 +160,18 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       on-device incl. a staged portal login shown as `login alice`. **M6 panel bullet 1 is now
       functionally complete** (overview + recon drill-downs + start/stop + captures). Web UI
       (bullet 2) + report generation (bullet 3) remain.)
-- ☐ Web UI served by the core: the deep work (scope editing, portal design, captures, report).
+- ◐ Web UI served by the core: the deep work (scope editing, portal design, captures, report).
+      (Increment 1: the read-only dashboard — a single self-contained page
+      (`pomegranate/webui.html`, no external resources) that the core serves from
+      `GET /` on its management-only HTTP transport, and that is a browser client of
+      `POST /api` exactly as the panel is a socket client. It polls the open (no-token)
+      ops and lays out the status cards (engagement / recon / uplink / firewall), the
+      blue detectors' threats worst-first, the modules with side/air/state, recon's full
+      AP and station tables (with the WPA2/WPA3 `downgrade` badge), and the captures by
+      hash. Air-sourced strings are rendered as text, never markup. Host-tested end to
+      end over a loopback core (`tests/webui_unit.py`) — plain HTTP, no emulator — and
+      the rendering confirmed in a headless browser against a seeded picture. Start/stop,
+      scope editing, portal design and the report follow. See [docs/WEBUI.md](docs/WEBUI.md).)
 - ☐ Report generation from the engagement log.
 
 ## M7: The wired side ☐

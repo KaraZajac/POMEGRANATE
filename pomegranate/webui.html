@@ -1,0 +1,485 @@
+<!doctype html>
+<!-- Copyright (c) 2026, Kara Zajac -- SPDX-License-Identifier: BSD-3-Clause -->
+<!-- The POMEGRANATE web UI: the second client, served by the core itself over
+     its HTTP transport (management interface only). A self-contained page (no
+     external resources, for an offline device): it is a client of POST /api,
+     exactly as the panel app is a client of the Unix socket. This increment is
+     the read-only dashboard; scope editing, portal design and report generation
+     land in the increments that follow. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POMEGRANATE</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ccircle%20cx='8'%20cy='9.5'%20r='5'%20fill='%23e0315b'/%3E%3Crect%20x='7'%20y='2'%20width='2'%20height='3.6'%20rx='1'%20fill='%233ecf8e'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg:#0d0f12; --panel:#15181d; --panel2:#1b1f26; --border:#262b33;
+    --text:#e6e9ee; --dim:#8b94a3; --faint:#5b6472;
+    --accent:#e0315b; --accent-dim:#9b2742;
+    --high:#ff5a5f; --medium:#f5a623; --low:#6b7686; --good:#3ecf8e;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body {
+    background:var(--bg); color:var(--text); font-family:var(--sans);
+    font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased;
+  }
+  a { color:var(--accent); }
+  header {
+    display:flex; align-items:center; justify-content:space-between;
+    gap:12px; flex-wrap:wrap;
+    padding:14px 20px; border-bottom:1px solid var(--border);
+    background:linear-gradient(180deg,#121419,#0d0f12);
+    position:sticky; top:0; z-index:5;
+  }
+  .brand { display:flex; align-items:baseline; gap:10px; }
+  .brand .dot {
+    width:11px; height:11px; border-radius:50%; background:var(--accent);
+    box-shadow:0 0 10px var(--accent-dim); align-self:center;
+  }
+  .brand h1 {
+    font-size:17px; font-weight:700; letter-spacing:.14em; margin:0;
+  }
+  .brand .sub { color:var(--faint); font-size:11px; letter-spacing:.06em;
+    text-transform:uppercase; }
+  .head-right { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .eng { font-size:12px; color:var(--dim); }
+  .eng b { color:var(--text); font-weight:600; }
+  .pill {
+    font-size:11px; font-weight:600; letter-spacing:.04em; padding:4px 10px;
+    border-radius:999px; border:1px solid var(--border); color:var(--dim);
+    display:inline-flex; align-items:center; gap:6px; white-space:nowrap;
+  }
+  .pill .led { width:7px; height:7px; border-radius:50%; background:var(--faint); }
+  .pill.live { color:var(--good); border-color:#1f3a30; }
+  .pill.live .led { background:var(--good); box-shadow:0 0 7px #1f6b4a; }
+  .pill.down { color:var(--high); border-color:#3a1f22; }
+  .pill.down .led { background:var(--high); box-shadow:0 0 7px #6b1f22; }
+  button.refresh {
+    font:inherit; font-size:12px; color:var(--dim); cursor:pointer;
+    background:var(--panel2); border:1px solid var(--border);
+    border-radius:7px; padding:5px 11px;
+  }
+  button.refresh:hover { color:var(--text); border-color:var(--faint); }
+  main { max-width:1120px; margin:0 auto; padding:20px 20px 60px; }
+  .banner {
+    display:none; margin:0 0 18px; padding:11px 14px; border-radius:9px;
+    background:#241318; border:1px solid #3a1f22; color:#ffb3b6; font-size:13px;
+  }
+  .banner.show { display:block; }
+  .cards {
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr));
+    gap:14px; margin-bottom:26px;
+  }
+  .card {
+    background:var(--panel); border:1px solid var(--border); border-radius:11px;
+    padding:14px 16px;
+  }
+  .card .k { font-size:11px; color:var(--faint); text-transform:uppercase;
+    letter-spacing:.08em; margin-bottom:7px; }
+  .card .v { font-size:20px; font-weight:650; }
+  .card .v.small { font-size:15px; font-weight:600; }
+  .card .sub2 { font-size:12px; color:var(--dim); margin-top:5px;
+    font-family:var(--mono); word-break:break-word; }
+  .block { margin-bottom:28px; }
+  .block > h2 {
+    font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--dim); margin:0 0 11px; padding-bottom:7px;
+    border-bottom:1px solid var(--border); display:flex; gap:9px; align-items:center;
+  }
+  .block > h2 .count { color:var(--faint); font-weight:600; letter-spacing:0; }
+  .two-col { display:grid; grid-template-columns:1fr 1fr; gap:26px; }
+  @media (max-width:780px){ .two-col { grid-template-columns:1fr; } }
+  .muted { color:var(--faint); font-size:13px; padding:4px 2px; font-style:italic; }
+  /* wide tables scroll within their box on narrow screens, not the whole page */
+  #aps, #stations, #modules, .cap-group { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; font-weight:600; color:var(--faint); font-size:11px;
+    text-transform:uppercase; letter-spacing:.05em; padding:5px 10px 5px 0; }
+  td { padding:6px 10px 6px 0; border-top:1px solid var(--border);
+    vertical-align:top; }
+  td.mono, .mono { font-family:var(--mono); }
+  tr.clickable { cursor:default; }
+  .tag {
+    font-size:10.5px; font-weight:700; letter-spacing:.04em; padding:2px 7px;
+    border-radius:5px; text-transform:uppercase; display:inline-block;
+  }
+  .tag.red { background:#2a1418; color:#ff8a8d; }
+  .tag.blue { background:#13202e; color:#7fc4ff; }
+  .tag.both { background:#1c2320; color:#9fe3c4; }
+  .tag.on { background:#13271d; color:var(--good); }
+  .tag.off { background:#20242b; color:var(--faint); }
+  .tag.tx { background:#241a10; color:var(--medium); }
+  .sev {
+    font-size:10.5px; font-weight:700; letter-spacing:.05em; padding:2px 8px;
+    border-radius:5px; text-transform:uppercase;
+  }
+  .sev.high { background:#2a1214; color:var(--high); }
+  .sev.medium { background:#271e0e; color:var(--medium); }
+  .sev.low, .sev.info { background:#1d2128; color:var(--low); }
+  .threat {
+    display:flex; gap:12px; align-items:flex-start; padding:10px 12px;
+    background:var(--panel); border:1px solid var(--border);
+    border-left:3px solid var(--faint); border-radius:9px; margin-bottom:9px;
+  }
+  .threat.high { border-left-color:var(--high); }
+  .threat.medium { border-left-color:var(--medium); }
+  .threat .who { font-family:var(--mono); font-weight:650; }
+  .threat .detail { color:var(--dim); font-size:12.5px; margin-top:3px; }
+  .cap-group { margin-bottom:14px; }
+  .cap-group h3 { font-size:12px; color:var(--dim); margin:0 0 6px; font-weight:600; }
+  .dim { color:var(--dim); }
+  footer {
+    max-width:1120px; margin:0 auto; padding:0 20px 30px; color:var(--faint);
+    font-size:11.5px; display:flex; justify-content:space-between; gap:12px;
+    flex-wrap:wrap;
+  }
+  footer .mono { color:var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span><h1>POMEGRANATE</h1>
+    <span class="sub">wi-fi security platform</span></div>
+  <div class="head-right">
+    <span class="eng" id="eng">&mdash;</span>
+    <span class="pill" id="pill"><span class="led"></span><span id="pill-text">connecting</span></span>
+    <button class="refresh" id="refresh" title="Refresh now">Refresh</button>
+  </div>
+</header>
+
+<main>
+  <div class="banner" id="banner"></div>
+
+  <section class="cards" id="cards"></section>
+
+  <section class="block">
+    <h2>Threats <span class="count" id="threat-count"></span></h2>
+    <div id="threats"><div class="muted">reading&hellip;</div></div>
+  </section>
+
+  <section class="block">
+    <h2>Modules <span class="count" id="module-count"></span></h2>
+    <div id="modules"><div class="muted">reading&hellip;</div></div>
+  </section>
+
+  <section class="block two-col">
+    <div>
+      <h2>Access points <span class="count" id="ap-count"></span></h2>
+      <div id="aps"><div class="muted">reading&hellip;</div></div>
+    </div>
+    <div>
+      <h2>Stations <span class="count" id="sta-count"></span></h2>
+      <div id="stations"><div class="muted">reading&hellip;</div></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Captures <span class="count" id="cap-count"></span></h2>
+    <div id="captures"><div class="muted">reading&hellip;</div></div>
+  </section>
+</main>
+
+<footer>
+  <span>POMEGRANATE acts only within a defined engagement. Authorized testing only.</span>
+  <span>updated <span class="mono" id="updated">&mdash;</span> &middot; core <span class="mono" id="ver">?</span></span>
+</footer>
+
+<script>
+"use strict";
+// The web UI is a client of the core's HTTP API, like the panel is of the
+// socket. It reads only the open (no-token) ops; start/stop and the editors
+// that need the token arrive in later increments. All air-sourced strings
+// (SSIDs, probes, device names) are written with textContent, never innerHTML.
+
+const OPS = ["status","engagement","modules","recon","apwatch","deauthwatch",
+             "capture","portal","eviltwin"];
+const SEV_ORDER = { high:3, medium:2, low:1, info:0 };
+const REFRESH_MS = 2500;
+let lastUpdate = 0;
+
+async function api(op, args) {
+  try {
+    const r = await fetch("/api", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(Object.assign({op}, args || {})),
+    });
+    return await r.json();
+  } catch (e) {
+    return { ok:false, error:String(e && e.message || e) };
+  }
+}
+
+// --- tiny DOM helpers (text goes in as text, never as markup) ------------
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+function muted(msg) { return el("div", "muted", msg); }
+
+function table(headers, rows) {
+  const t = el("table");
+  const thead = el("thead"), htr = el("tr");
+  headers.forEach(h => htr.appendChild(el("th", null, h)));
+  thead.appendChild(htr); t.appendChild(thead);
+  const tb = el("tbody");
+  rows.forEach(cells => {
+    const tr = el("tr");
+    cells.forEach(c => {
+      const td = el("td");
+      if (c == null) { td.textContent = "—"; }
+      else if (c instanceof Node) { td.appendChild(c); }
+      else if (typeof c === "object" && c.text !== undefined) {
+        td.textContent = c.text; if (c.cls) td.className = c.cls;
+      } else { td.textContent = String(c); }
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb);
+  return t;
+}
+function tag(cls, text) { return el("span", "tag " + cls, text); }
+
+// --- connection + engagement banner --------------------------------------
+function setStatus(status) {
+  const pill = document.getElementById("pill");
+  const txt = document.getElementById("pill-text");
+  const banner = document.getElementById("banner");
+  if (status && status.ok) {
+    pill.className = "pill live"; txt.textContent = "live";
+    banner.className = "banner";
+    document.getElementById("ver").textContent = status.version || "?";
+  } else {
+    pill.className = "pill down"; txt.textContent = "unreachable";
+    banner.className = "banner show";
+    banner.textContent = "pomegranated is not reachable: "
+      + ((status && status.error) || "no response from the core service.");
+  }
+}
+
+function renderEngagement(reply) {
+  const eng = reply && reply.engagement;
+  const node = document.getElementById("eng");
+  clear(node);
+  if (!eng) { node.appendChild(el("span", "dim", "no engagement (idle)")); return; }
+  node.appendChild(document.createTextNode("engagement "));
+  node.appendChild(el("b", null, eng.name || "?"));
+  const can = reply.can_transmit;
+  node.appendChild(document.createTextNode(" "));
+  node.appendChild(tag(can ? "tx" : "off", can ? "may transmit" : "read-only"));
+}
+
+// --- overview cards -------------------------------------------------------
+function card(k, valueNode, subText) {
+  const c = el("div", "card");
+  c.appendChild(el("div", "k", k));
+  c.appendChild(valueNode);
+  if (subText) c.appendChild(el("div", "sub2", subText));
+  return c;
+}
+function renderCards(r) {
+  const host = document.getElementById("cards"); clear(host);
+  const eng = (r.engagement || {}).engagement;
+  // Engagement
+  const ev = el("div", eng ? "v small" : "v small", eng ? eng.name : "none");
+  if (!eng) ev.classList.add("dim");
+  host.appendChild(card("Engagement", ev,
+    eng ? [eng.operator, eng.client, eng.authorization].filter(Boolean).join("  •  ")
+        : "idle — open one to transmit"));
+  // Recon
+  const rec = r.recon || {}, rst = rec.status || {};
+  let recVal, recSub;
+  if (rst.scanning) {
+    recVal = el("div", "v", (rec.access_points || []).length + " / "
+      + (rec.stations || []).length);
+    recSub = "APs / stations — scanning ch " + (rst.channel != null ? rst.channel : "?");
+  } else {
+    recVal = el("div", "v small dim", "off");
+    recSub = rec.ok === false ? (rec.error || "") : "recon not running";
+  }
+  host.appendChild(card("Recon", recVal, recSub));
+  // Uplink (from status)
+  const up = (r.status || {}).uplink || {};
+  const upVal = el("div", "v small", up.active || "none");
+  if (!up.active) upVal.classList.add("dim");
+  host.appendChild(card("Uplink", upVal,
+    up.available === false ? "ip tooling absent"
+      : (up.forward ? "forwarding on" : "forwarding off")));
+  // Firewall (from status)
+  const fw = (r.status || {}).firewall || {};
+  let fwVal;
+  if (fw.available === false) fwVal = el("div", "v small dim", "n/a");
+  else fwVal = el("div", "v small", fw.applied ? "active" : "off");
+  if (!fw.applied && fw.available !== false) fwVal.classList.add("dim");
+  host.appendChild(card("Firewall", fwVal,
+    fw.available === false ? "nft absent"
+      : (fw.applied ? "zone policy applied" : "not applied")));
+}
+
+// --- threats (the blue detectors, worst first) ---------------------------
+function findings(r) {
+  const out = [];
+  for (const f of ((r.apwatch || {}).findings || []))
+    out.push({ sev:f.severity || "info", kind:f.kind || "?",
+               who:f.ssid || (f.bssids && f.bssids[0]) || "?", detail:f.detail || "" });
+  for (const f of ((r.deauthwatch || {}).findings || [])) {
+    const win = f.window ? (" in " + f.window + "s") : "";
+    out.push({ sev:f.severity || "info", kind:f.kind || "?",
+               who:f.bssid || "?",
+               detail:(f.count != null ? (f.count + " deauth/disassoc frames" + win
+                 + (f.broadcast ? " (broadcast)" : "")) : "") });
+  }
+  out.sort((a,b) => (SEV_ORDER[b.sev]||0) - (SEV_ORDER[a.sev]||0));
+  return out;
+}
+function renderThreats(r) {
+  const host = document.getElementById("threats"); clear(host);
+  const fs = findings(r);
+  document.getElementById("threat-count").textContent = fs.length ? ("(" + fs.length + ")") : "";
+  if (!fs.length) { host.appendChild(muted("No threats detected — the air is clean.")); return; }
+  for (const f of fs) {
+    const row = el("div", "threat " + f.sev);
+    const left = el("div"); left.appendChild(el("span", "sev " + f.sev, f.sev));
+    row.appendChild(left);
+    const body = el("div"); body.style.flex = "1";
+    const head = el("div");
+    head.appendChild(el("span", "who", f.who));
+    head.appendChild(document.createTextNode("  "));
+    head.appendChild(el("span", "dim", f.kind));
+    body.appendChild(head);
+    if (f.detail) body.appendChild(el("div", "detail", f.detail));
+    row.appendChild(body);
+    host.appendChild(row);
+  }
+}
+
+// --- modules --------------------------------------------------------------
+function renderModules(r) {
+  const host = document.getElementById("modules"); clear(host);
+  const mods = (r.modules || {}).modules || [];
+  document.getElementById("module-count").textContent =
+    mods.length ? ("(" + mods.filter(m=>m.running).length + " of " + mods.length + " running)") : "";
+  if (!mods.length) { host.appendChild(muted("No modules.")); return; }
+  mods.sort((a,b) => (a.name||"").localeCompare(b.name||""));
+  const rows = mods.map(m => [
+    el("span", "mono", m.name || "?"),
+    tag(m.side || "both", m.side || "both"),
+    m.transmits ? tag("tx", "transmits") : {text:"passive", cls:"dim"},
+    m.running ? tag("on", "running") : tag("off", "stopped"),
+  ]);
+  host.appendChild(table(["Module","Side","Air","State"], rows));
+}
+
+// --- recon tables ---------------------------------------------------------
+function renderAPs(r) {
+  const host = document.getElementById("aps"); clear(host);
+  const rec = r.recon || {};
+  if (rec.ok === false) { host.appendChild(muted(rec.error || "recon unavailable"));
+    document.getElementById("ap-count").textContent=""; return; }
+  const aps = rec.access_points || [];
+  document.getElementById("ap-count").textContent = aps.length ? ("(" + aps.length + ")") : "";
+  if (!aps.length) { host.appendChild(muted("No access points seen yet.")); return; }
+  aps.sort((a,b) => (a.ssid||"￿").localeCompare(b.ssid||"￿"));
+  const rows = aps.map(a => {
+    const ssidCell = a.ssid ? el("span", null, a.ssid) : el("span", "dim", "<hidden>");
+    const sec = a.suite || a.security || "?";
+    const secCell = el("span");
+    secCell.appendChild(document.createTextNode(sec));
+    if (a.transition) { secCell.appendChild(document.createTextNode(" "));
+      secCell.appendChild(el("span", "sev medium", "downgrade")); }
+    return [ ssidCell, {text:a.bssid||"?", cls:"mono dim"},
+      a.channel != null ? a.channel : "—",
+      {text:a.band||"", cls:"dim"}, secCell,
+      {text:(a.signal!=null? a.signal+" dBm":""), cls:"mono dim"} ];
+  });
+  host.appendChild(table(["SSID","BSSID","Ch","Band","Security","Signal"], rows));
+}
+function renderStations(r) {
+  const host = document.getElementById("stations"); clear(host);
+  const rec = r.recon || {};
+  if (rec.ok === false) { host.appendChild(muted(rec.error || "recon unavailable"));
+    document.getElementById("sta-count").textContent=""; return; }
+  const sta = rec.stations || [];
+  document.getElementById("sta-count").textContent = sta.length ? ("(" + sta.length + ")") : "";
+  if (!sta.length) { host.appendChild(muted("No stations seen yet.")); return; }
+  sta.sort((a,b) => (a.mac||"").localeCompare(b.mac||""));
+  const rows = sta.map(s => {
+    let act;
+    if (s.associated) act = el("span", null, "→ " + s.associated);
+    else if ((s.probes||[]).length) act = el("span", "dim", "probing " + s.probes.join(", "));
+    else act = el("span", "dim", "—");
+    return [ {text:s.mac||"?", cls:"mono"}, {text:s.name||"", cls:"dim"},
+      act, {text:(s.signal!=null? s.signal+" dBm":""), cls:"mono dim"} ];
+  });
+  host.appendChild(table(["Station","Name","Activity","Signal"], rows));
+}
+
+// --- captures (by content hash, never the plaintext) ---------------------
+function capGroup(title, items, mapper) {
+  if (!items || !items.length) return null;
+  const g = el("div", "cap-group");
+  g.appendChild(el("h3", null, title + " (" + items.length + ")"));
+  g.appendChild(table(mapper.headers, items.map(mapper.row)));
+  return g;
+}
+function renderCaptures(r) {
+  const host = document.getElementById("captures"); clear(host);
+  const cap = (r.capture || {}).captures || [];
+  const portal = (r.portal || {}).captures || [];
+  const eap = (r.eviltwin || {}).captures || [];
+  const total = cap.length + portal.length + eap.length;
+  document.getElementById("cap-count").textContent = total ? ("(" + total + ")") : "";
+  if (!total) { host.appendChild(muted("No captures yet.")); return; }
+  const groups = [
+    capGroup("Handshakes / PMKIDs", cap, { headers:["Kind","Network","Hash"],
+      row:c => [ c.kind || "?", c.essid || c.ap || "?",
+                 {text:(c.hash||"").slice(0,16), cls:"mono dim"} ] }),
+    capGroup("Captive-portal logins", portal, { headers:["Username","Hash"],
+      row:c => [ c.username || "?", {text:(c.hash||"").slice(0,16), cls:"mono dim"} ] }),
+    capGroup("Enterprise (EAP) credentials", eap, { headers:["Username","Network","Hash"],
+      row:c => [ c.username || "?", c.essid || "?",
+                 {text:(c.hash||"").slice(0,16), cls:"mono dim"} ] }),
+  ].filter(Boolean);
+  groups.forEach(g => host.appendChild(g));
+}
+
+// --- the refresh loop -----------------------------------------------------
+function render(r) {
+  setStatus(r.status);
+  renderEngagement(r.engagement || {});
+  renderCards(r);
+  renderThreats(r);
+  renderModules(r);
+  renderAPs(r);
+  renderStations(r);
+  renderCaptures(r);
+  lastUpdate = Date.now();
+}
+async function refreshAll() {
+  const results = await Promise.all(OPS.map(op => api(op)));
+  const r = {}; OPS.forEach((op, i) => r[op] = results[i]);
+  render(r);
+}
+async function loop() {
+  await refreshAll();
+  setTimeout(loop, REFRESH_MS);
+}
+function tickUpdated() {
+  const n = document.getElementById("updated");
+  if (!lastUpdate) { n.textContent = "—"; return; }
+  const s = Math.round((Date.now() - lastUpdate) / 1000);
+  n.textContent = s <= 1 ? "just now" : (s + "s ago");
+}
+document.getElementById("refresh").addEventListener("click", refreshAll);
+setInterval(tickUpdated, 1000);
+loop();
+</script>
+</body>
+</html>
