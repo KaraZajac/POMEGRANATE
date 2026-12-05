@@ -219,9 +219,21 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
 - ☐ Two-port inline bridge (a device and its wall port), for 802.1X / NAC-bypass testing.
 - ☐ Wired recon: LLDP / CDP, DHCP, VLAN discovery, reachability.
 
-## M8: Packaging ☐
+## M8: Packaging ◐
 - ☐ Ship as a FlipCTL app; if the catalogue will not carry offensive tooling, our own channel.
-- ☐ Install/first-run: accept authorization terms, set the engagement.
+- ◐ Install / first run: accept authorization terms, set the engagement.
+      (Increment 1: the installer and the service. `packaging/install.sh` lays the core
+      package, the `pomegranated` / `pomctl` launchers and a systemd unit onto a Flipper One
+      (`/opt/pomegranate`, `/usr/local/bin`, `/etc/systemd/system`), creates the state and
+      runtime directories, and `systemctl enable --now`s the service; it is idempotent (so it
+      upgrades in place), uninstalls cleanly while keeping the engagement state, and has a
+      `DESTDIR` staging mode that touches nothing live. The core runs as root — it owns the
+      interfaces, the nftables zones and the radios. Host-tested (`tests/install_unit.py` —
+      the staged tree, the generated launchers/unit, the package running, a custom `BINDIR`,
+      idempotency, uninstall-keeps-state) and on the emulated device (`tests/install_check.py`
+      — the installed service starts, answers on the socket, survives a restart, uninstalls).
+      See [docs/PACKAGING.md](docs/PACKAGING.md). Next: first run — the logged authorization
+      affirmation ([ENGAGEMENT.md](docs/ENGAGEMENT.md)) and a one-step engagement setup.)
 
 ## Parity with the WiFi Pineapple ◐
 Closing the feature gaps against Hak5's line (see [docs/COMPARISON.md](docs/COMPARISON.md)),

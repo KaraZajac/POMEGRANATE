@@ -1,0 +1,30 @@
+# Copyright (c) 2026, Kara Zajac
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The POMEGRANATE core service. Installed by packaging/install.sh, which rewrites
+# ExecStart to the pomegranated launcher in the chosen BINDIR (default below).
+#
+# It runs as root on purpose: the core is the single owner of the interfaces, the
+# nftables zones and the radios (see docs/ARCHITECTURE.md). It is deliberately not
+# sandboxed away from the network stack it exists to drive.
+[Unit]
+Description=POMEGRANATE Wi-Fi security core (pomegranated)
+Documentation=https://github.com/KaraZajac/POMEGRANATE
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/pomegranated
+Restart=on-failure
+RestartSec=2
+
+# systemd creates and owns these before ExecStart, so the core never races to
+# make them: /run/pomegranate holds the API socket, /var/lib/pomegranate holds
+# the roles, the first-run token and the engagements.
+RuntimeDirectory=pomegranate
+RuntimeDirectoryMode=0755
+StateDirectory=pomegranate
+StateDirectoryMode=0755
+
+[Install]
+WantedBy=multi-user.target
