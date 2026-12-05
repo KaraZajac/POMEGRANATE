@@ -277,11 +277,12 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       the `apps.toml`, or fetch the app directly. Host-tested (`tests/channel_unit.py`: the
       `apps.toml` is valid FlipCTL format with the hash and size matching the app bytes) and on
       the emulated device (`tests/channel_check.py`: the panel installs from our served channel,
-      integrity verified, a tampered hash refused). See [docs/PACKAGING.md](docs/PACKAGING.md).
-      Pre-release caveat (flagged honestly): the emulator's `fo_app.py` reads only the official
-      catalogue URL, so consuming our `apps.toml` *as a catalogue* end to end on the device
-      needs a custom-catalogue option in FlipperOneEmu — a small follow-up; the app and the
-      served-channel install are proven today.)
+      integrity verified, a tampered hash refused). And consuming our `apps.toml` **as a
+      catalogue** is now proven end to end too (`tests/channel_catalogue_check.py`): FlipCTL's
+      `fo_app.py catalogue POMEGRANATE <our url>` reads our channel, resolves the app beside it,
+      pulls the Python Runtime from FlipCTL's own catalogue, and installs the panel — the
+      operator's `app install NAME --catalogue URL|PATH` flow. See
+      [docs/PACKAGING.md](docs/PACKAGING.md).)
 - ☑ Install / first run: accept authorization terms, set the engagement.
       (Increment 1: the installer and the service. `packaging/install.sh` lays the core
       package, the `pomegranated` / `pomctl` launchers and a systemd unit onto a Flipper One

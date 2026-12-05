@@ -45,7 +45,11 @@ def build(out, base_url, version):
     size = len(data)
     (out / "panel.fap.py").write_bytes(data)                # the app, verbatim
 
-    url = base_url.rstrip("/") + "/panel.fap.py"
+    # a relative url ("." / "") resolves beside the apps.toml wherever it is
+    # served (urljoin) — what a local `--catalogue PATH` install needs; an
+    # absolute base-url is for a channel hosted at a known URL.
+    url = ("panel.fap.py" if base_url in (".", "", None)
+           else base_url.rstrip("/") + "/panel.fap.py")
     apps_toml = f'''\
 # POMEGRANATE's own FlipCTL app channel.
 #

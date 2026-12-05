@@ -135,9 +135,11 @@ is valid FlipCTL format with the hash and size matching the app bytes;
 emulated device, verifying the integrity metadata (and that a tampered hash is
 refused).
 
+Installing from our channel **as a catalogue** is proven end to end on the
+emulator (`tests/channel_catalogue_check.py`): pointed at our served `apps.toml`,
+FlipCTL reads our catalogue, resolves the app beside it, pulls the Python Runtime
+from its own catalogue, and installs the panel — the operator's `app install
+NAME --catalogue URL|PATH`.
+
 > **Pre-release note.** The Flipper One and FlipCTL are pre-release, so this
-> follows FlipCTL's `apps.toml` as the emulator models it. The emulator's
-> `fo_app.py` reads only the official catalogue URL, so having FlipCTL consume
-> *our* `apps.toml` as a catalogue end to end on the device needs a
-> custom-catalogue option in FlipperOneEmu — a small follow-up. The app itself,
-> and installing it from our served channel, are proven on the emulator today.
+> follows FlipCTL's `apps.toml` as the emulator models it.
