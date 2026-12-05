@@ -15,11 +15,15 @@ bounds-checked and a short or malformed frame yields an object with `ok` false
 rather than raising. DHCP on the wire is parsed by the existing `dhcp` codec; the
 wired-recon module (M7) folds all of these into one picture.
 """
+import socket
 import struct
 
 ETH_LLDP = 0x88CC
+ETH_IPV4 = 0x0800
+ETH_ARP = 0x0806
 ETH_8021Q = 0x8100          # a VLAN tag (C-TAG)
 ETH_8021AD = 0x88A8         # a stacked/service VLAN tag (S-TAG, QinQ)
+DHCP_MAGIC = b"\x63\x82\x53\x63"
 CDP_MULTICAST = "01:00:0c:cc:cc:cc"
 LLDP_MULTICAST = "01:80:c2:00:00:0e"
 OUI_8021 = b"\x00\x80\xc2"  # IEEE 802.1 org-specific LLDP TLVs (VLAN info)
@@ -279,4 +283,96 @@ def neighbour(data):
                 "platform": c.platform, "native_vlan": c.native_vlan,
                 "mgmt": c.addrs, "caps": c.caps, "vtp_domain": c.vtp_domain,
                 "tagged_vlans": vlans, "src": f.src}
+    return None
+
+
+# --- IPv4 / UDP, DHCP on the wire, and hosts ------------------------------
+
+def parse_ipv4_udp(payload):
+    """peel an IPv4 + UDP header from an Ethernet payload (EtherType 0x0800);
+    return {src_ip, dst_ip, sport, dport, data} or None. Pure."""
+    if len(payload) < 20 or payload[0] >> 4 != 4:
+        return None
+    ihl = (payload[0] & 0x0F) * 4
+    if ihl < 20 or payload[9] != 17 or len(payload) < ihl + 8:   # 17 = UDP
+        return None
+    try:
+        sport, dport = struct.unpack_from("!HH", payload, ihl)
+    except struct.error:
+        return None
+    return {"src_ip": socket.inet_ntoa(payload[12:16]),
+            "dst_ip": socket.inet_ntoa(payload[16:20]),
+            "sport": sport, "dport": dport, "data": payload[ihl + 8:]}
+
+
+_DHCP_MTYPE = {1: "discover", 2: "offer", 3: "request", 4: "decline",
+               5: "ack", 6: "nak", 7: "release", 8: "inform"}
+
+
+def _ip4(b):
+    return socket.inet_ntoa(b) if len(b) == 4 else None
+
+
+def _ip4s(b):
+    return [socket.inet_ntoa(b[i:i + 4]) for i in range(0, len(b) - 3, 4)]
+
+
+def dhcp_on_wire(data):
+    """if @data is an Ethernet/IPv4/UDP DHCP packet, the network it reveals —
+    {msgtype, client_mac, offered_ip, server_id, server_ip, subnet, routers,
+    dns, domain, lease}; else None. Listening on a wired port, an offer or ack
+    hands you the segment's addressing without configuring anything. Pure."""
+    f = parse_ethernet(data)
+    if not f.ok or f.ethertype != ETH_IPV4:
+        return None
+    u = parse_ipv4_udp(f.payload)
+    if not u or not ({u["sport"], u["dport"]} & {67, 68}):
+        return None
+    p = u["data"]
+    if len(p) < 240 or p[236:240] != DHCP_MAGIC:
+        return None
+    hlen = p[2] if 0 < p[2] <= 16 else 6
+    opts, off = {}, 240
+    while off < len(p):
+        code = p[off]
+        if code == 255:
+            break
+        if code == 0:
+            off += 1
+            continue
+        if off + 1 >= len(p):
+            break
+        ln = p[off + 1]
+        off += 2
+        if off + ln > len(p):
+            break
+        opts[code] = p[off:off + ln]
+        off += ln
+    yiaddr = socket.inet_ntoa(p[16:20])
+    mtype = opts[53][0] if opts.get(53) else None
+    return {"msgtype": _DHCP_MTYPE.get(mtype, mtype),
+            "client_mac": _mac(p[28:28 + 6]) if hlen >= 6 else "",
+            "offered_ip": yiaddr if yiaddr != "0.0.0.0" else None,
+            "server_id": _ip4(opts.get(54, b"")), "server_ip": u["src_ip"],
+            "subnet": _ip4(opts.get(1, b"")), "routers": _ip4s(opts.get(3, b"")),
+            "dns": _ip4s(opts.get(6, b"")),
+            "domain": (opts[15].decode("latin-1", "replace")
+                       if opts.get(15) else None),
+            "lease": (struct.unpack("!I", opts[51])[0]
+                      if len(opts.get(51, b"")) == 4 else None)}
+
+
+def host_of(data):
+    """the source host an IP-bearing frame reveals: (mac, ip). IPv4 gives the
+    source IP; ARP gives the sender's MAC and IP. None for a frame that reveals
+    no IP host (so the inventory stays the segment's hosts, not every talker).
+    Pure."""
+    f = parse_ethernet(data)
+    if not f.ok:
+        return None
+    if f.ethertype == ETH_IPV4 and len(f.payload) >= 16 \
+            and f.payload[0] >> 4 == 4:
+        return (f.src, socket.inet_ntoa(f.payload[12:16]))
+    if f.ethertype == ETH_ARP and len(f.payload) >= 18:
+        return (_mac(f.payload[8:14]), socket.inet_ntoa(f.payload[14:18]))
     return None

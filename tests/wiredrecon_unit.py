@@ -13,6 +13,7 @@ open `wired` op and lists it as a module. Standard library only.
 """
 import json
 import pathlib
+import socket
 import struct
 import sys
 import tempfile
@@ -71,6 +72,41 @@ def cdp_frame():
            + ctlv(6, b"cisco 2960") + ctlv(0x000A, struct.pack("!H", 99)))
     body = b"\xaa\xaa\x03\x00\x00\x0c\x20\x00" + pdu
     return eth(wired.CDP_MULTICAST, "aa:bb:cc:00:00:03", len(body), body)
+
+
+def dhcp_offer_frame():
+    cmac = macb("12:34:56:78:9a:bc")
+    bootp = (struct.pack("!BBBB", 2, 1, 6, 0) + struct.pack("!I", 0x1234)
+             + struct.pack("!HH", 0, 0)
+             + socket.inet_aton("0.0.0.0") + socket.inet_aton("192.168.1.50")
+             + socket.inet_aton("192.168.1.1") + socket.inet_aton("0.0.0.0")
+             + cmac + b"\x00" * 10 + b"\x00" * 192 + b"\x63\x82\x53\x63"
+             + bytes([53, 1, 2])                          # offer
+             + bytes([54, 4]) + socket.inet_aton("192.168.1.1")
+             + bytes([1, 4]) + socket.inet_aton("255.255.255.0")
+             + bytes([3, 4]) + socket.inet_aton("192.168.1.1")
+             + bytes([6, 4]) + socket.inet_aton("8.8.8.8")
+             + bytes([15, 10]) + b"corp.local"
+             + bytes([51, 4]) + struct.pack("!I", 86400) + bytes([255]))
+    udp = struct.pack("!HHHH", 67, 68, 8 + len(bootp), 0) + bootp
+    ip = (struct.pack("!BBH", 0x45, 0, 20 + len(udp)) + struct.pack("!HH", 0, 0)
+          + struct.pack("!BBH", 64, 17, 0) + socket.inet_aton("192.168.1.1")
+          + socket.inet_aton("255.255.255.255") + udp)
+    return eth("ff:ff:ff:ff:ff:ff", "00:de:ad:be:ef:01", 0x0800, ip)
+
+
+def ipv4_frame(src_mac, src_ip):
+    ip = (struct.pack("!BBH", 0x45, 0, 28) + struct.pack("!HH", 0, 0)
+          + struct.pack("!BBH", 64, 6, 0) + socket.inet_aton(src_ip)
+          + socket.inet_aton("192.168.1.1") + b"\x00" * 8)
+    return eth("aa:bb:cc:dd:ee:ff", src_mac, 0x0800, ip)
+
+
+def arp_frame(sender_mac, sender_ip):
+    arp = (struct.pack("!HHBBH", 1, 0x0800, 6, 4, 1) + macb(sender_mac)
+           + socket.inet_aton(sender_ip) + macb("00:00:00:00:00:00")
+           + socket.inet_aton("192.168.1.1"))
+    return eth("ff:ff:ff:ff:ff:ff", sender_mac, 0x0806, arp)
 
 
 class FakeCore:
@@ -135,6 +171,32 @@ def main():
     c("a short/garbage frame is ignored and the snapshot is JSON-serialisable",
       json.dumps(p.snapshot()) and isinstance(snap["vlans"][0]["sources"], list))
 
+    # 8. a DHCP offer on the wire reveals the network
+    p.update(dhcp_offer_frame(), now=120)
+    net = p.snapshot()["network"]
+    c("a DHCP offer reveals the network (offered IP, mask, gateway, DNS, lease)",
+      net and net["offered_ip"] == "192.168.1.50"
+      and net["subnet"] == "255.255.255.0" and net["routers"] == ["192.168.1.1"]
+      and net["dns"] == ["8.8.8.8"] and net["domain"] == "corp.local"
+      and net["lease"] == 86400, f"net={net}")
+
+    # 9. IPv4 and ARP frames populate the host inventory (mac -> IPs)
+    p.update(ipv4_frame("12:34:56:78:9a:bc", "192.168.1.50"), now=121)
+    p.update(arp_frame("12:34:56:00:00:60", "192.168.1.60"), now=121)
+    hosts = {h["mac"]: h for h in p.snapshot()["hosts"]}
+    c("IPv4 and ARP frames populate the host inventory",
+      hosts.get("12:34:56:78:9a:bc", {}).get("ips") == ["192.168.1.50"]
+      and hosts.get("12:34:56:00:00:60", {}).get("ips") == ["192.168.1.60"],
+      f"hosts={list(hosts)}")
+
+    # 10. the pure helpers: dhcp_on_wire reads the offer, host_of is IP-only
+    dw = wired.dhcp_on_wire(dhcp_offer_frame())
+    c("wired.dhcp_on_wire reads the offer; host_of is IP-bearing frames only",
+      dw and dw["msgtype"] == "offer" and dw["client_mac"] == "12:34:56:78:9a:bc"
+      and wired.host_of(ipv4_frame("00:11:22:33:44:55", "10.0.0.9"))
+          == ("00:11:22:33:44:55", "10.0.0.9")
+      and wired.host_of(lldp_frame()) is None, f"dw={dw}")
+
     # 8. start refuses with no target wired port (before touching a socket)
     with tempfile.TemporaryDirectory() as tmp:
         m2 = wiredrecon.WiredRecon(FakeCore(tmp))
@@ -152,13 +214,14 @@ def main():
         w = d.handle({"op": "wired"}, authenticated=False)      # open op
         c("the core serves `wired` with no token (an open read op)",
           w.get("ok") and w.get("status", {}).get("listening") is False
-          and w.get("neighbours") == [] and w.get("vlans") == [], f"w={w}")
+          and w.get("neighbours") == [] and w.get("vlans") == []
+          and w.get("network") is None and w.get("hosts") == [], f"w={w}")
         mods = d.handle({"op": "modules"}, authenticated=False).get("modules", [])
         names = {x["name"] for x in mods}
         c("wired-recon is registered and listed among the modules",
           "wired-recon" in names, f"names={sorted(names)}")
 
-    n = 10
+    n = 13
     print(f"{'PASS' if not c.failed else 'FAIL'}: {c.failed} failed, {n} checks")
     return 1 if c.failed else 0
 

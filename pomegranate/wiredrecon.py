@@ -36,12 +36,17 @@ def target_wired(state_dir):
 
 # --- the live picture (pure) ---------------------------------------------
 
+_HOST_CAP = 4096                    # a memory bound on the host inventory
+
+
 class Picture:
-    """the neighbour and VLAN tables, built from parsed wired frames"""
+    """the neighbour, VLAN, network and host tables, built from parsed frames"""
 
     def __init__(self):
         self.neighbours = {}        # key -> record
         self.vlans = {}             # vid -> record
+        self.network = None         # the DHCP-learnt network, or None
+        self.hosts = {}             # mac -> record (the segment's IP hosts)
 
     def update(self, data, now=None):
         f = wired.parse_ethernet(data)
@@ -50,14 +55,19 @@ class Picture:
         now = int(now if now is not None else time.time())
         for v in f.vlans:
             self._vlan(v["vid"], "tag", now)
-        n = wired.neighbour(data)
-        if n is None:
-            return
-        self._neighbour(n, now)
-        if n.get("native_vlan"):
-            self._vlan(n["native_vlan"], n["proto"] + "-native", now)
-        for vid in (n.get("tagged_vlans") or []):
-            self._vlan(vid, "tag", now)
+        d = wired.dhcp_on_wire(data)            # an offer/ack reveals the net
+        if d and d["msgtype"] in ("offer", "ack"):
+            self._network(d, now)
+        h = wired.host_of(data)                 # an IP-bearing frame = a host
+        if h:
+            self._host(h[0], h[1], now)
+        n = wired.neighbour(data)               # LLDP / CDP = a neighbour
+        if n is not None:
+            self._neighbour(n, now)
+            if n.get("native_vlan"):
+                self._vlan(n["native_vlan"], n["proto"] + "-native", now)
+            for vid in (n.get("tagged_vlans") or []):
+                self._vlan(vid, "tag", now)
 
     def _neighbour(self, n, now):
         key = f"{n['proto']}:{n['device'] or n['src']}:{n['port']}"
@@ -90,12 +100,38 @@ class Picture:
         rec["count"] += 1
         rec["last_seen"] = now
 
+    def _network(self, d, now):
+        net = self.network or {"first_seen": now}
+        for k in ("offered_ip", "server_id", "server_ip", "subnet", "domain",
+                  "lease", "routers", "dns"):
+            if d.get(k):
+                net[k] = d[k]
+        net["last_seen"] = now
+        self.network = net
+
+    def _host(self, mac, ip, now):
+        rec = self.hosts.get(mac)
+        if rec is None:
+            if len(self.hosts) >= _HOST_CAP:
+                return
+            rec = self.hosts[mac] = {"mac": mac, "ips": set(),
+                                     "first_seen": now, "last_seen": now,
+                                     "count": 0}
+        if ip and ip != "0.0.0.0":
+            rec["ips"].add(ip)
+        rec["count"] += 1
+        rec["last_seen"] = now
+
     def snapshot(self):
         return {
             "neighbours": [self.neighbours[k] for k in sorted(self.neighbours)],
             "vlans": [{**v, "sources": sorted(v["sources"])}
                       for v in sorted(self.vlans.values(),
                                       key=lambda x: x["vid"])],
+            "network": self.network,
+            "hosts": [{**h, "ips": sorted(h["ips"])}
+                      for h in sorted(self.hosts.values(),
+                                      key=lambda x: x["mac"])],
         }
 
 
@@ -154,10 +190,12 @@ class WiredRecon(Module):
 
     def status(self):
         with self._lock:
-            n_nb, n_vl = len(self._picture.neighbours), len(self._picture.vlans)
+            p = self._picture
+            n_nb, n_vl, n_h = len(p.neighbours), len(p.vlans), len(p.hosts)
+            net = p.network is not None
         return {"listening": self.running(), "iface": self._iface,
                 "frames": self._frames, "neighbours": n_nb, "vlans": n_vl,
-                "error": self._error}
+                "hosts": n_h, "network": net, "error": self._error}
 
     def picture(self):
         with self._lock:

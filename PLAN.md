@@ -217,7 +217,7 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
 
 ## M7: The wired side ◐
 - ☐ Two-port inline bridge (a device and its wall port), for 802.1X / NAC-bypass testing.
-- ◐ Wired recon: LLDP / CDP, DHCP, VLAN discovery, reachability.
+- ☑ Wired recon: LLDP / CDP, DHCP, VLAN discovery, reachability.
       (Increment 1: the parser — `pomegranate/wired.py`, the wired analogue of `dot11.py`. A
       pure, defensive reader of the frames a switch and its neighbours put on the wire: Ethernet
       and 802.1Q (peeling C-TAG and stacked S-TAG, and recognising an 802.3 length field); LLDP
@@ -235,7 +235,17 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       pure, so it is host-tested (`tests/wiredrecon_unit.py`, 10 checks); on the emulator it is
       driven end to end — the second Ethernet port wired to a stream socket (`run --lan`), LLDP
       and CDP injected as a switch would, the module catching them (`tests/wired_check.py`).
-      Next: DHCP on the wire and reachability folded in, then the two-port inline bridge.)
+      Increment 3: DHCP on the wire and a host inventory folded into the picture. `wired.py`
+      gains a pure IPv4/UDP peel and `dhcp_on_wire` (an offer or ack reveals the segment's
+      addressing — offered address, mask, gateway, DNS, domain, lease, server — read with the
+      existing `dhcp` codec's option format, no module import) and `host_of` (the source MAC and
+      IP of an IPv4 or ARP frame). The module's picture now also carries the learnt `network` and
+      a `hosts` inventory (the segment's IP hosts, passive — it transmits nothing); both ride on
+      the `wired` op and `pomctl wired`. Host-tested (`tests/wiredrecon_unit.py` now 13) and on
+      the device (`tests/wired_check.py` now 7: a DHCP offer and an IP host injected on the wire,
+      the network and host captured). Active reachability (an ARP/ping sweep) is a scope-gated
+      transmitting follow-up, not part of the listen-only recon. This completes the wired-recon
+      bullet; the two-port inline bridge below is what is left of M7.)
 
 ## M8: Packaging ☑
 - ☑ Ship as a FlipCTL app; if the catalogue will not carry offensive tooling, our own channel.

@@ -38,7 +38,12 @@ with an `AF_PACKET` raw socket and keeps a live picture:
   device, the port you are on, the platform, the native VLAN, management
   addresses), with first/last seen and a count;
 - **VLANs** — every VLAN id seen and how: an 802.1Q tag on the wire, or a
-  switch's native VLAN learnt from LLDP/CDP.
+  switch's native VLAN learnt from LLDP/CDP;
+- **the network** — the addressing a DHCP offer or ack on the wire reveals
+  (the offered address, mask, gateway, DNS, domain, lease and server), read by
+  the existing `dhcp` codec, without configuring anything;
+- **hosts** — the segment's IP hosts, from the source MAC and IP of the IPv4 and
+  ARP frames seen: a passive inventory that transmits nothing.
 
 The picture is pure — fed parsed frames — so it is host-tested without hardware
 (`tests/wiredrecon_unit.py`); the capture runs on the device. The core serves it
@@ -49,8 +54,7 @@ them (`tests/wired_check.py`).
 
 ## Next
 
-- **DHCP on the wire and reachability** folded into the picture (the existing
-  `dhcp` codec reads an offer or ack the port sees; reachability probes the
-  segment actively).
 - The two-port **inline bridge** (`end0` ↔ `end1`), transparent, for
   802.1X / NAC-bypass testing.
+- Active **reachability** — an ARP or ping sweep of the segment — as a
+  scope-gated, transmitting step (wired recon itself only listens).

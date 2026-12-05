@@ -272,6 +272,18 @@ def _print(cmd, resp):
         vls = resp.get("vlans", [])
         print(f"  vlans ({len(vls)}): "
               + ", ".join(f"{v['vid']}({'/'.join(v['sources'])})" for v in vls))
+        net = resp.get("network")
+        if net:
+            gw = ",".join(net.get("routers") or []) or "?"
+            dns = ",".join(net.get("dns") or []) or "?"
+            dom = f"  domain {net['domain']}" if net.get("domain") else ""
+            print(f"  network: offered {net.get('offered_ip') or '?'}  "
+                  f"mask {net.get('subnet') or '?'}  gw {gw}  dns {dns}{dom}  "
+                  f"server {net.get('server_id') or net.get('server_ip') or '?'}")
+        hosts = resp.get("hosts", [])
+        print(f"  hosts ({len(hosts)}):")
+        for h in hosts[:20]:
+            print(f"    {h['mac']}  {', '.join(h.get('ips') or []) or '-'}")
     elif cmd == "recon":
         st = resp.get("status", {})
         line = "scanning" if st.get("scanning") else "stopped"

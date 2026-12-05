@@ -58,6 +58,35 @@ def cdp_frame():
             + struct.pack("!H", len(body)) + body)
 
 
+def dhcp_offer_frame():
+    cmac = macb("12:34:56:78:9a:bc")
+    bootp = (struct.pack("!BBBB", 2, 1, 6, 0) + struct.pack("!I", 0x1234)
+             + struct.pack("!HH", 0, 0)
+             + socket.inet_aton("0.0.0.0") + socket.inet_aton("192.168.1.50")
+             + socket.inet_aton("192.168.1.1") + socket.inet_aton("0.0.0.0")
+             + cmac + b"\x00" * 10 + b"\x00" * 192 + b"\x63\x82\x53\x63"
+             + bytes([53, 1, 2]) + bytes([54, 4]) + socket.inet_aton("192.168.1.1")
+             + bytes([1, 4]) + socket.inet_aton("255.255.255.0")
+             + bytes([3, 4]) + socket.inet_aton("192.168.1.1")
+             + bytes([6, 4]) + socket.inet_aton("8.8.8.8")
+             + bytes([15, 10]) + b"corp.local"
+             + bytes([51, 4]) + struct.pack("!I", 86400) + bytes([255]))
+    udp = struct.pack("!HHHH", 67, 68, 8 + len(bootp), 0) + bootp
+    ip = (struct.pack("!BBH", 0x45, 0, 20 + len(udp)) + struct.pack("!HH", 0, 0)
+          + struct.pack("!BBH", 64, 17, 0) + socket.inet_aton("192.168.1.1")
+          + socket.inet_aton("255.255.255.255") + udp)
+    return (macb("ff:ff:ff:ff:ff:ff") + macb("00:de:ad:be:ef:01")
+            + struct.pack("!H", 0x0800) + ip)
+
+
+def ipv4_frame(src_mac, src_ip):
+    ip = (struct.pack("!BBH", 0x45, 0, 28) + struct.pack("!HH", 0, 0)
+          + struct.pack("!BBH", 64, 6, 0) + socket.inet_aton(src_ip)
+          + socket.inet_aton("192.168.1.1") + b"\x00" * 8)
+    return (macb("aa:bb:cc:dd:ee:ff") + macb(src_mac)
+            + struct.pack("!H", 0x0800) + ip)
+
+
 class Injector(threading.Thread):
     """connect to the device's lan.sock and keep putting LLDP/CDP frames on the
     wire (QEMU stream framing: a 4-byte big-endian length before each frame)."""
@@ -77,7 +106,8 @@ class Injector(threading.Thread):
                     break
                 except OSError:
                     time.sleep(0.2)
-            frames = [lldp_frame(), cdp_frame()]
+            frames = [lldp_frame(), cdp_frame(), dhcp_offer_frame(),
+                      ipv4_frame("12:34:56:78:9a:bc", "192.168.1.50")]
             while not self._stop.is_set():
                 for f in frames:
                     s.sendall(struct.pack(">I", len(f)) + f)
@@ -127,15 +157,17 @@ def main():
 
         # let the survey hear a few rounds of announcements
         picture = {}
-        for _ in range(12):
+        for _ in range(15):
             time.sleep(1)
             picture = emu.pomctl(con, "wired")
             nbs = {n["device"]: n for n in picture.get("neighbours", [])}
-            if "core-sw" in nbs and "edge-sw" in nbs:
+            if "core-sw" in nbs and "edge-sw" in nbs and picture.get("network"):
                 break
         inj.stop()
         nbs = {n["device"]: n for n in picture.get("neighbours", [])}
         vlans = {v["vid"] for v in picture.get("vlans", [])}
+        net = picture.get("network") or {}
+        hosts = {h["mac"]: h for h in picture.get("hosts", [])}
 
         check("the LLDP neighbour is captured over the wire (port + native VLAN)",
               "core-sw" in nbs and nbs["core-sw"]["proto"] == "lldp"
@@ -147,10 +179,17 @@ def main():
               and nbs["edge-sw"]["native_vlan"] == 99
               and {10, 99} <= vlans,
               f"neighbours={list(nbs)} vlans={sorted(vlans)}")
+        check("a DHCP offer on the wire reveals the network",
+              net.get("offered_ip") == "192.168.1.50"
+              and net.get("subnet") == "255.255.255.0"
+              and net.get("routers") == ["192.168.1.1"], f"network={net}")
+        check("an IP host on the wire lands in the host inventory",
+              hosts.get("12:34:56:78:9a:bc", {}).get("ips") == ["192.168.1.50"],
+              f"hosts={list(hosts)}")
 
         dt = int(time.time() - t0)
         print(f"{'PASS' if not check.failed else 'FAIL'}: {check.failed} failed, "
-              f"5 checks, {dt}s")
+              f"7 checks, {dt}s")
         return 1 if check.failed else 0
     finally:
         inj.stop()
