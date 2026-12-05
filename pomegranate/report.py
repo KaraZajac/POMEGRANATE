@@ -86,6 +86,7 @@ def build(engagement, log, captures, version="", generated="", location=None):
             "authorization": eng.get("authorization", ""),
             "opened": eng.get("opened"), "ends": eng.get("ends"),
             "can_transmit": eng.get("can_transmit"),
+            "affirmation": eng.get("affirmation"),
         },
         "scope": {"allow": allow, "deny": deny,
                   "has_allow": any(allow[k] for k in SCOPE_KINDS)},
@@ -146,6 +147,10 @@ def to_markdown(report):
     if e["operator"]:
         L.append(f"**Operator:** {e['operator']}")
     L.append(f"**Authorization:** {e['authorization'] or '— (none recorded)'}")
+    aff = e.get("affirmation")
+    if aff:
+        L.append(f"**Authorization affirmed:** {aff.get('operator') or '—'} "
+                 f"at {aff.get('at')} (terms v{aff.get('terms_version')})")
     L.append(f"**Opened:** {e['opened'] or '—'}  ·  "
              f"**Ends:** {e['ends'] or '—'}")
     if e["can_transmit"] is not None:

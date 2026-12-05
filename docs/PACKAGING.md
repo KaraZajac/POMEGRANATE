@@ -49,6 +49,26 @@ Override by environment or flag: `--prefix` (`PREFIX`, the package root and
 directory (`STATEDIR`). `--no-systemd` installs the files without touching
 systemd.
 
+## First run
+
+Once installed, go from a fresh device to a ready, scoped engagement in one step:
+
+```
+pomctl terms                               # read the authorization terms first
+pomctl setup --name "Acme audit" --operator you --client Acme --authz SOW-7 \
+             --accept \
+             --allow ssid "Acme-*" --deny ssid "Acme-Guest"
+```
+
+`setup` shows the authorization terms, records the operator's **affirmation** of
+them — operator, terms version, a SHA-256 of the terms, timestamped — to the
+engagement log (`engagement.affirmed`) and the report cover, opens the
+engagement, and seeds the scope. Without `--accept` it prints the terms and
+changes nothing. The affirmation is evidence, not a second lock: transmitting
+still turns on the authorization reference and a non-empty allow-scope (see
+[ENGAGEMENT.md](ENGAGEMENT.md)). `pomctl affirm --operator you --accept` affirms
+an engagement that was opened some other way.
+
 ## Uninstall
 
 ```
@@ -81,8 +101,5 @@ DESTDIR=/tmp/stage packaging/install.sh
 
 ## Still to come
 
-- First run: accept the authorization terms and set up the engagement, so a
-  freshly installed device goes from boot to a ready, scoped engagement in one
-  step (the affirmation is logged — see [ENGAGEMENT.md](ENGAGEMENT.md)).
 - Distribution: the panel as a proper FlipCTL app package, through the catalogue
   or — if it will not carry offensive tooling — our own channel.

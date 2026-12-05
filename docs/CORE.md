@@ -160,6 +160,10 @@ bin/pomctl interfaces
 bin/pomctl set-role wlan0 audit
 bin/pomctl firewall                        # the zones, and whether nft applied them
 bin/pomctl uplink                          # the uplinks, their preference, and routing
+bin/pomctl terms                           # the authorization terms to affirm
+bin/pomctl setup --name "Acme audit" --operator you --client Acme --authz SOW-7 \
+                 --accept --allow ssid "Acme-*"   # first run: affirm, open, scope in one
+# or step by step:
 bin/pomctl engagement-open --name "Acme audit" --operator you --client Acme --authz SOW-7
 bin/pomctl scope-add allow ssid "Acme-*"
 bin/pomctl scope-check ssid Acme-Guest     # IN SCOPE: allowed by ssid rule 'Acme-*'

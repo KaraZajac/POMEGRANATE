@@ -24,6 +24,7 @@ import urllib.error
 import urllib.request
 
 from . import __version__, firewall, interfaces, uplink
+from . import authorization as authz
 from . import engagement as eng
 from . import c2 as c2_mod
 from . import campaign as campaign_mod
@@ -359,6 +360,57 @@ class Daemon:
         e = self._store().close()
         return {"ok": True, "closed": e.id if e else None}
 
+    def h_engagement_terms(self, req):
+        """the authorization terms to affirm (open — viewing is not acting)"""
+        return {"ok": True, "terms": authz.TERMS,
+                "terms_version": authz.TERMS_VERSION}
+
+    def h_engagement_affirm(self, req):
+        """record the operator's affirmation of authorization on the active
+        engagement (gated). Evidence, not a gate — requires an explicit accept."""
+        if req.get("accept") is not True:
+            return {"ok": False, "accept_required": True, "terms": authz.TERMS,
+                    "terms_version": authz.TERMS_VERSION,
+                    "error": "affirmation needs accept=true"}
+        e = self._store().active()
+        if e is None:
+            return {"ok": False, "error": "no active engagement"}
+        rec = e.affirm(authz.affirmation(req.get("operator") or e.operator))
+        return {"ok": True, "affirmation": rec, "engagement": e.to_dict()}
+
+    def h_engagement_setup(self, req):
+        """first run, in one step (gated): affirm the terms and open a scoped
+        engagement. Opens it, seeds any allow/deny scope, then records the
+        affirmation. Requires an explicit accept; without it, returns the terms."""
+        if req.get("accept") is not True:
+            return {"ok": False, "accept_required": True, "terms": authz.TERMS,
+                    "terms_version": authz.TERMS_VERSION,
+                    "error": "setup needs accept=true to affirm the terms"}
+        try:
+            e = self._store().open(
+                req.get("name"), req.get("operator", ""),
+                req.get("client", ""), req.get("authorization", ""),
+                req.get("ends"))
+        except ValueError as ex:
+            return {"ok": False, "error": str(ex)}
+        seeded = 0
+        for lst in ("allow", "deny"):               # each a list of {kind,value}
+            for entry in (req.get(lst) or []):
+                try:
+                    e.scope.add(lst, entry.get("kind"), entry.get("value"))
+                except (ValueError, AttributeError) as ex:
+                    return {"ok": False, "error": f"scope {lst}: {ex}",
+                            "engagement": e.to_dict()}
+                e.log({"event": "scope.add", "list": lst,
+                       "kind": entry.get("kind"), "value": entry.get("value")})
+                seeded += 1
+        if seeded:
+            e.save()
+        rec = e.affirm(authz.affirmation(req.get("operator") or e.operator))
+        ok, why = e.can_transmit()
+        return {"ok": True, "engagement": e.to_dict(), "affirmation": rec,
+                "can_transmit": ok, "reason": why}
+
     def h_engagement_log(self, req):
         e = self._store().active()
         if e is None:
@@ -582,6 +634,9 @@ class Daemon:
         "engagement": h_engagement,
         "engagement.open": h_engagement_open,
         "engagement.close": h_engagement_close,
+        "engagement.terms": h_engagement_terms,
+        "engagement.affirm": h_engagement_affirm,
+        "engagement.setup": h_engagement_setup,
         "engagement.log": h_engagement_log,
         "engagement.report": h_engagement_report,
         "engagement.deliver": h_engagement_deliver,
@@ -607,8 +662,8 @@ class Daemon:
                           "modules", "module.status", "recon", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
-                          "engagement.report", "campaigns", "payloads", "c2",
-                          "scope.check"})
+                          "engagement.report", "engagement.terms",
+                          "campaigns", "payloads", "c2", "scope.check"})
 
     def handle(self, req, authenticated=False):
         """dispatch one request. @authenticated is true for a Unix-socket peer

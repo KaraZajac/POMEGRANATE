@@ -61,6 +61,13 @@ The log is the evidence trail. It is what the report is built from, and it is wh
 and authorization are themselves logged — so the record shows not just what was done but what
 it was permitted to do at the time.
 
+The affirmation is made at first run: `pomctl setup` (or `pomctl affirm`) shows the terms
+(`pomegranate/authorization.py`), the operator accepts them explicitly, and the acceptance —
+the operator, the terms version and a SHA-256 of the terms, timestamped — is written as
+`engagement.affirmed` and shown on the report cover. It is recorded as evidence, not as a
+second gate: whether a module may transmit still turns on the authorization reference and a
+non-empty allow-scope. See [PACKAGING.md](PACKAGING.md#first-run) for the one-step setup.
+
 ## Captures
 
 Stored under `engagements/<id>/captures/`, each with metadata: time, position, interface,

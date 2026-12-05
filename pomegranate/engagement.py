@@ -53,6 +53,9 @@ class Engagement:
         self.opened = data.get("opened")
         self.ends = data.get("ends")                # ISO-8601 string, or None
         self.scope = Scope.from_dict(data.get("scope"))
+        # the operator's affirmation of authorization: evidence, not a gate
+        # (docs/ENGAGEMENT.md). {operator, terms_version, terms_hash, at} or None.
+        self.affirmation = data.get("affirmation")
 
     @property
     def json_path(self):
@@ -70,11 +73,20 @@ class Engagement:
         return {"id": self.id, "name": self.name, "operator": self.operator,
                 "client": self.client, "authorization": self.authorization,
                 "opened": self.opened, "ends": self.ends,
-                "scope": self.scope.to_dict()}
+                "scope": self.scope.to_dict(), "affirmation": self.affirmation}
 
     def save(self):
         os.makedirs(self.path, exist_ok=True)
         _write_json(self.json_path, self.to_dict())
+
+    def affirm(self, record):
+        """record the operator's affirmation of authorization — evidence, not a
+        gate (docs/ENGAGEMENT.md). Persist it on the engagement and append it to
+        the log. @record is an ``authorization.affirmation()`` dict."""
+        self.affirmation = dict(record)
+        self.save()
+        self.log({"event": "engagement.affirmed", **record})
+        return self.affirmation
 
     def log(self, event):
         logmod.append(self.log_path, event)

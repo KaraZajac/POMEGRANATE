@@ -68,6 +68,18 @@ def _print(cmd, resp):
         _print_engagement(resp, scope_only=(cmd == "scope"))
     elif cmd == "engagement-close":
         print(f"closed {resp.get('closed') or '(none)'}")
+    elif cmd == "terms":
+        print(resp.get("terms", ""), end="")
+        print(f"(terms version {resp.get('terms_version')})")
+    elif cmd in ("affirm", "setup"):
+        if cmd == "setup":
+            _print_engagement(resp)
+        a = resp.get("affirmation") or {}
+        print(f"authorization affirmed by {a.get('operator') or '(unnamed)'} "
+              f"at {a.get('at')} (terms v{a.get('terms_version')})")
+        if cmd == "setup":
+            print(f"transmit: {'yes' if resp.get('can_transmit') else 'no'} "
+                  f"({resp.get('reason')})")
     elif cmd in ("scope-add", "scope-rm"):
         _print_scope(resp["scope"])
     elif cmd == "scope-check":
@@ -323,6 +335,19 @@ def _request(args):
             "ends": args.ends}
     if c == "engagement-close":
         return "engagement.close", {}
+    if c == "terms":
+        return "engagement.terms", {}
+    if c == "affirm":
+        return "engagement.affirm", {"operator": args.operator,
+                                     "accept": args.accept}
+    if c == "setup":
+        allow = [{"kind": k, "value": v} for k, v in (args.allow or [])]
+        deny = [{"kind": k, "value": v} for k, v in (args.deny or [])]
+        return "engagement.setup", {
+            "name": args.name, "operator": args.operator,
+            "client": args.client, "authorization": args.authz,
+            "ends": args.ends, "accept": args.accept,
+            "allow": allow, "deny": deny}
     if c == "scope":
         return "engagement", {}
     if c == "scope-add":
@@ -548,6 +573,28 @@ def _build_parser():
     eo.add_argument("--ends", default=None,
                     help="end time, ISO-8601 (e.g. 2026-12-01T17:00+00:00)")
     sub.add_parser("engagement-close", help="close the active engagement")
+    sub.add_parser("terms", help="show the authorization terms to affirm")
+    af = sub.add_parser("affirm",
+                        help="affirm the authorization terms for the engagement")
+    af.add_argument("--operator", default="")
+    af.add_argument("--accept", action="store_true",
+                    help="accept the terms (required to affirm)")
+    su = sub.add_parser(
+        "setup",
+        help="first run: affirm the terms and open a scoped engagement")
+    su.add_argument("--name", required=True)
+    su.add_argument("--operator", default="")
+    su.add_argument("--client", default="")
+    su.add_argument("--authz", default="", help="authorization reference")
+    su.add_argument("--ends", default=None, help="end time, ISO-8601")
+    su.add_argument("--accept", action="store_true",
+                    help="accept the authorization terms (required)")
+    su.add_argument("--allow", nargs=2, metavar=("KIND", "VALUE"),
+                    action="append",
+                    help="seed an allow-scope rule (repeatable), e.g. ssid Acme-*")
+    su.add_argument("--deny", nargs=2, metavar=("KIND", "VALUE"),
+                    action="append",
+                    help="seed a deny-scope rule (repeatable)")
     sub.add_parser("scope", help="show the active engagement's scope")
     for name, verb in (("scope-add", "add"), ("scope-rm", "remove")):
         sp = sub.add_parser(name, help=f"{verb} a scope rule")
@@ -612,6 +659,11 @@ def main(argv=None):
     if args.json:
         print(json.dumps(resp))
         return 0 if resp.get("ok") else 1
+    if not resp.get("ok") and resp.get("accept_required"):
+        print(resp.get("terms", ""), end="")
+        tail = " and open the engagement." if args.cmd == "setup" else "."
+        print(f"\nRe-run with --accept to affirm the terms{tail}")
+        return 3
     if not resp.get("ok"):
         print(f"error: {resp.get('error')}", file=sys.stderr)
         return 1

@@ -221,7 +221,7 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
 
 ## M8: Packaging ◐
 - ☐ Ship as a FlipCTL app; if the catalogue will not carry offensive tooling, our own channel.
-- ◐ Install / first run: accept authorization terms, set the engagement.
+- ☑ Install / first run: accept authorization terms, set the engagement.
       (Increment 1: the installer and the service. `packaging/install.sh` lays the core
       package, the `pomegranated` / `pomctl` launchers and a systemd unit onto a Flipper One
       (`/opt/pomegranate`, `/usr/local/bin`, `/etc/systemd/system`), creates the state and
@@ -232,8 +232,19 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       the staged tree, the generated launchers/unit, the package running, a custom `BINDIR`,
       idempotency, uninstall-keeps-state) and on the emulated device (`tests/install_check.py`
       — the installed service starts, answers on the socket, survives a restart, uninstalls).
-      See [docs/PACKAGING.md](docs/PACKAGING.md). Next: first run — the logged authorization
-      affirmation ([ENGAGEMENT.md](docs/ENGAGEMENT.md)) and a one-step engagement setup.)
+      See [docs/PACKAGING.md](docs/PACKAGING.md).
+      Increment 2: first run. `pomctl setup` shows the authorization terms, the operator
+      accepts them explicitly, and in one step it opens a scoped engagement (name / operator /
+      client / authorization, `--allow` / `--deny` seeds) and records the **affirmation** —
+      operator, terms version, a hash of the terms, timestamped — to the engagement log as
+      `engagement.affirmed` and onto the report cover (`pomctl terms` shows the terms,
+      `pomctl affirm` affirms an already-open engagement). Recorded, not a gate: it is
+      evidence ([ENGAGEMENT.md](docs/ENGAGEMENT.md)); transmitting still turns on the
+      authorization reference and a non-empty allow-scope, decided at the core
+      (`pomegranate/authorization.py`, the gated `engagement.setup` / `engagement.affirm` ops
+      and the open `engagement.terms`). Host-tested (`tests/setup_unit.py`, 13 checks, on a
+      loopback daemon) and on the emulated device (`tests/setup_check.py`). This completes the
+      install-and-first-run bullet; the FlipCTL-app distribution below is what is left of M8.)
 
 ## Parity with the WiFi Pineapple ◐
 Closing the feature gaps against Hak5's line (see [docs/COMPARISON.md](docs/COMPARISON.md)),
