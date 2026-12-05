@@ -99,17 +99,23 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
 - ☑ Deauthentication, scope-gated and logged. (Increment 2: the `deauth` module injects
       deauthentication frames off a monitor interface — a broadcast flood or a frame at one
       client — gated at the core on the BSSID, and the client when named; logged.)
-- ◐ Enterprise evil twin (802.1X/EAP): does the client check the server cert; capture the
+- ☑ Enterprise evil twin (802.1X/EAP): does the client check the server cert; capture the
       identity/hash if it does not. (Increment 6: the credential engine — `eap.py` parses the EAP
       identity and the MSCHAPv2 challenge/response and emits the crackable NetNTLMv1 lines (John
       `$NETNTLM$` + hashcat 5500), the MSCHAPv2 challenge hash checked against RFC 2759's vector; a
       captured response *is* the cert-not-validated finding. The `eviltwin` module (side=red, needs
       audit, transmits) scope-gates the SSID and splits a capture by trust (the crackable line to an
       evidence file; the identity + hash + finding to the log/API). Standing the live 802.1X/EAP
-      server needs an authenticator the image lacks — hostapd; wpa_supplicant AP mode cannot be one,
-      and PEAP's MSCHAPv2 is inside the TLS tunnel so a monitor cannot see it — so the server
-      bring-up (our own, or hostapd-wpe) + an EAP-speaking emulated client are the next increment;
-      the engine is verified by the RFC vector on host and on the device.)
+      server needs an authenticator the image lacks (hostapd; wpa_supplicant AP mode cannot be one).
+      Increment 8 stands it ourselves: the AP is built **in software on a monitor interface** —
+      `apframes.py` builds the beacon / probe-response / auth / association / EAPOL frames
+      (host-tested by round-trip through `dot11`), and the AP loop in `eviltwin.py` beacons, takes a
+      client through open-system auth and association, and runs 802.1X over EAPOL, driving
+      `eap.EapServer`. Proven live on the emulated Flipper One (`tests/eviltwin_check.py`): a
+      `--client-eap mschapv2` client that does not validate the server authenticates against the
+      twin and leaks a crackable MSCHAPv2, captured by identity + hash (never the plaintext) with
+      the cert-not-validated finding, scope-gated and logged. A PEAP/TLS-tunnelled variant — the
+      twin terminating the tunnel to capture the inner MSCHAPv2 — is a later refinement.)
 - ☑ WPA3 transition-mode downgrade test. (Increment 7: the detailed RSN/AKM analyzer
       (`dot11.rsn_info`) reads the AKM suites and the management-frame-protection bits and labels
       the suite, flagging a BSS that advertises both a PSK AKM and an SAE AKM as `transition` /
@@ -315,7 +321,7 @@ in a sensible order; the big/fuzzy ones get lightweight slices.
 - ☑ WiGLE CSV export of the recon survey (`wigle.py`): the open `wigle` op, `pomctl wigle`, and a web-UI download.
 - ☑ Report delivery: the gated `engagement.deliver` POSTs the report to a collector URL (`pomctl deliver`, a web-UI button).
 - ☑ Campaigns (`campaign.py`): templated automated runs (recon / blue-watch / assess) that drive the modules, dwell, then report/deliver; the open `campaigns` op + gated `campaign.start`/`stop`, `pomctl campaign-*`, and a web-UI control.
-- ◐ The live enterprise (802.1X/EAP) rogue AP. The server **engine** is done (`eap.EapServer`: the full MSCHAPv2 server state machine drives Identity → Challenge → capture → Success, wired via `eviltwin.drive()`, host-tested end to end). Remaining: the on-air **transport** (a hostapd-class authenticator the image lacks + EAPOL wiring) and an EAP-speaking emulated client in FlipperOneEmu to verify it — the emulator/image work.
+- ☑ The live enterprise (802.1X/EAP) rogue AP. POMEGRANATE stands the WPA2-Enterprise AP itself, in software on a monitor interface — `apframes.py` builds the frames, the AP loop in `eviltwin.py` takes a client through association and runs 802.1X over EAPOL, and `eap.EapServer` drives the MSCHAPv2 exchange. Proven live on the emulator (`tests/eviltwin_check.py`): a `--client-eap mschapv2` client that does not validate the server authenticates against the twin and leaks a crackable MSCHAPv2, captured by identity + hash. A PEAP/TLS-tunnelled variant (terminating the tunnel to capture the inner MSCHAPv2) is a later refinement.
 - ◐ PineAP SSID pool (`pool.py`): the probe-pool intelligence (which SSIDs clients probe for, ranked by distinct clients) via the open `pool` op + `pomctl pool`, host-tested. Remaining: beaconing the whole pool at once (the rogue AP raising many BSSes) — transmit/emulator work; lower priority (classic Karma is mostly dead).
 - ☑ Fleet / remote management (`c2.py`): a bounded self-hosted C2 agent — beacon status, run only campaign/payload/report/stop tasks (each still through the gates); the open `c2` op + gated `c2.enroll`/`unenroll`, `pomctl c2*`. See [docs/FLEET.md](docs/FLEET.md).
 - ☑ A plugin / module ecosystem (`plugins.py`): drop a `Module` in `<state-dir>/plugins/` and the core loads it at startup like a built-in; the open `plugins` op, `pomctl plugins`, tolerant `module.build`. See [docs/PLUGINS.md](docs/PLUGINS.md).

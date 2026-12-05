@@ -610,7 +610,8 @@ def _build_parser():
                          "comma-separated (default: the gateway)")
     md.add_argument("--lease", type=int,
                     help="configure (dhcp): lease time in seconds")
-    md.add_argument("--eap", choices=["peap-mschapv2", "ttls-mschapv2"],
+    md.add_argument("--eap",
+                    choices=["peap-mschapv2", "ttls-mschapv2", "mschapv2"],
                     help="configure (eviltwin): the EAP method to offer")
     md.add_argument("--wall",
                     help="configure (inline-bridge): the wall-side Ethernet port")

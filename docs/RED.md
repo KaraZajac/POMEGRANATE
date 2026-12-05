@@ -179,19 +179,22 @@ answer.
   any radio work. A capture is **split by trust**: the crackable line to
   `<state>/captures/eviltwin.jtr` (the evidence file), and only the identity, a
   hash and the finding to the engagement log and the `eviltwin` API.
-- **The server engine is complete; the transport is the gap.** `eap.EapServer` is
-  now the full server state machine — it drives the whole exchange
-  (Request/Identity → MSCHAPv2 Challenge with its own AuthenticatorChallenge →
-  record the credential → EAP-Success), turning each received EAP frame into the
-  next frame to send plus any capture; `eviltwin.drive()` wires it to the capture
-  split. What is still missing is only the **on-air 802.1X/EAP transport**: an
-  authenticator the image does not carry (hostapd with an EAP server;
-  `wpa_supplicant`'s AP mode cannot be one), carrying EAPOL to and from the
-  server, and — to verify it over the air — an EAP-speaking emulated client in
-  FlipperOneEmu. `radio.enterprise_ap_available()` reports the authenticator's
-  absence, and `start` says so honestly rather than stand a half-working AP. The
-  engine is verified end to end (the RFC vector, and the full server exchange) on
-  the host; the transport bring-up is the remaining emulator/image work.
+- **The server engine, and the AP stood in software (increment 8).**
+  `eap.EapServer` is the full server state machine — Request/Identity → MSCHAPv2
+  Challenge with its own AuthenticatorChallenge → record the credential →
+  EAP-Success. The image carries no authenticator (hostapd with an EAP server;
+  `wpa_supplicant`'s AP mode cannot be one), so POMEGRANATE stands the AP **in
+  software on a monitor interface**: `apframes.py` builds the beacon, the
+  probe / authentication / association responses and the EAPOL data frames (a
+  WPA2-Enterprise RSN, host-tested by round-trip through `dot11`), and the AP
+  loop in `eviltwin.py` beacons the SSID, takes a client through open-system
+  authentication and association, runs 802.1X over EAPOL and drives the server,
+  capturing the MSCHAPv2. Proven live on the emulated Flipper One
+  (`tests/eviltwin_check.py`): a client doing EAP-MSCHAPv2 without validating the
+  server authenticates against the twin and its credential is captured — the
+  identity and a hash (never the plaintext), `validated_cert: false`, scope-gated
+  and logged. A PEAP/TLS-tunnelled client — the twin terminating the tunnel to
+  read the inner MSCHAPv2 — is a later refinement.
 
 ### Increment 7 — the WPA3 transition-mode downgrade test
 
