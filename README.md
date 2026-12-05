@@ -103,7 +103,8 @@ side, the other its blue side, each testing the other.
 
 ## Status
 
-Early, and now running. **M1 is done** — the emulator carries POMEGRANATE: a shared Wi-Fi
+Far along in the emulator, still unproven on hardware. **M1 is done** — the emulator carries
+POMEGRANATE: a shared Wi-Fi
 air where emulated Flipper Ones hear each other, the device as an access point, frame
 injection, reactive client devices, and two Flippers meeting red against blue (the work is in
 [FlipperOneEmu](https://github.com/KaraZajac/FlipperOneEmu); see
@@ -127,7 +128,7 @@ associate with, the device names they leak), on POMEGRANATE's own radiotap + 802
 also sets the module framework — `describe` / `configure` / `start` / `stop` / `status` — that
 every later feature follows. See [docs/RECON.md](docs/RECON.md).
 
-**M4 is under way** — the red modules, starting with the **rogue access point**: it raises an
+**M4 — the red modules — is done**, starting with the **rogue access point**: it raises an
 access point on the audit radio (impersonating a network so clients associate and a
 man-in-the-middle flow runs behind it) — but only after the core's transmit gate agrees, which
 it does only inside an engagement that may transmit and only for an SSID in scope, fail-closed
@@ -144,15 +145,18 @@ stdlib **DHCP** server then *lands* a client on it — handing an associated cli
 with the device as its router and DNS — while the firewall admits the client zone to the
 portal and redirects its stray DNS and HTTP there, so the whole man-in-the-middle flow is
 continuous: associate, lease, land, harvest, and out through the uplink. For **enterprise**
-networks there is the **evil twin's credential engine** — it parses an 802.1X/EAP MSCHAPv2
-exchange and emits the crackable NetNTLMv1 hash, a captured response being the finding that the
-client did not validate the server certificate (standing the live EAP server is the next step).
+networks there is the **live evil twin** — a software WPA2-Enterprise access point that stands the
+SSID on the audit radio, runs the 802.1X exchange, and captures the MSCHAPv2 a non-validating client
+leaks as a crackable NetNTLMv1 hash; the capture itself is the finding that the client did not
+validate the server certificate, and a client that *does* validate refuses and leaks nothing (the
+live AP runs **bare EAP-MSCHAPv2** today — the PEAP/TTLS tunnel is a refinement still to come).
 And a **WPA3 transition-mode downgrade** test reads each network's RSN element in full — its AKM
 suites and whether management-frame protection is required — and flags the networks in WPA2/WPA3
-transition mode, the ones a WPA2-only twin can lure a WPA3 client down from. See
-[docs/RED.md](docs/RED.md).
+transition mode, the ones a WPA2-only twin can lure a WPA3 client down from — proven over the air
+against a real transition AP; the rogue-AP land-and-MITM flow is proven over the air too, emulated
+IP clients routed out through the uplink. See [docs/RED.md](docs/RED.md).
 
-**M5 — the blue side — has begun.** The first blue module, the **evil-twin /
+**M5 — the blue side — is done.** The first blue module, the **evil-twin /
 rogue-access-point detector** (`apwatch`), reasons over the very same recon
 survey the red side does: it watches the live access-point picture and flags a
 single SSID advertised with mismatched security — an OPEN twin of a secured
@@ -170,7 +174,7 @@ deauthentication module — recon now records the deauth/disassoc frames it hear
 per BSS, and deauthwatch flags a flood (proven over the air too: red floods a BSS
 on one Flipper, blue catches it on the other). See [docs/BLUE.md](docs/BLUE.md).
 
-**M6 — the clients — has begun.** The first of the two front-ends is the
+**M6 — the clients — is done.** The first of the two front-ends is the
 on-device **panel app** (`apps/panel.fap.py`), a FlipCTL app on the Flipper's own
 screen, so the device works standalone. It is a full client of the core over its
 Unix socket, in five screens the soft keys cycle through: an **overview**
@@ -182,7 +186,7 @@ credentials, by content hash, never the plaintext. Its view logic and socket
 client are pure and host-tested, and it is confirmed rendering and navigating on
 the emulated Flipper One. See [docs/PANEL.md](docs/PANEL.md).
 
-The second client, the **web UI**, has begun — and it is **served by the core
+The second client, the **web UI**, came next — and it is **served by the core
 itself**, over the management-only HTTP transport, so the browser is for the deep
 work while the device still stands alone. It is a single self-contained page (no
 external resources, for an offline device) that is a browser client of `POST /api`
@@ -204,7 +208,8 @@ are edited with a live preview of what a landed client sees, saved through
 core builds from the log (the authorization and scope on the cover, a timeline of
 what was done, and the captures by content hash) — is generated and downloaded as
 Markdown from the browser, the same document `pomctl report` prints. With it the
-web UI (M6) is complete. See [docs/WEBUI.md](docs/WEBUI.md).
+web UI (M6) is complete — a single self-contained page themed in Catppuccin (Mocha dark, Latte
+light). See [docs/WEBUI.md](docs/WEBUI.md).
 
 **M7 — the wired side — is done.** POMEGRANATE's two Ethernet ports do wired
 reconnaissance and host a transparent inline bridge. Wired recon (`wired.py` and
@@ -236,6 +241,25 @@ turns on the authorization reference and a non-empty allow-scope). And the panel
 ships as a FlipCTL app through an `apps.toml` channel — the official catalogue, or
 our own (`packaging/build-channel.py`) for when it will not carry offensive
 tooling. See [docs/PACKAGING.md](docs/PACKAGING.md).
+
+**Beyond the milestones, a parity program** closes the distance to the shipping Pineapples feature
+by feature, all emulator-verified: the EAP server state machine and the probe / **SSID pool** behind
+Karma/MANA answering; **templated campaigns** and **on-device payloads** for scriptable automation;
+**webhook delivery** of the report to a collector; a bounded **self-hosted C2 agent** (off until
+enrolled, talking only to the operator's own server, a fixed task set and never arbitrary ops); a
+drop-in **plugin** mechanism (a `Module` file in the plugins directory loads and runs like a
+built-in); **geotagging** of the evidence trail and a **WiGLE CSV export** of the survey; and **live
+Bluetooth / BLE recon** over an HCI LE scan. See [docs/COMPARISON.md](docs/COMPARISON.md) for how
+the whole platform maps against the Pineapple line.
+
+With that, POMEGRANATE is **feature-complete across M1–M8 and the parity program** — but everything
+above is built and verified **in the QEMU Flipper One
+([FlipperOneEmu](https://github.com/KaraZajac/FlipperOneEmu)), with no validation on real radios
+yet.** Several pieces are explicitly modelled or detection-only rather than RF-proven: the
+enterprise twin runs bare EAP-MSCHAPv2 (the PEAP/TTLS tunnel is still to come); WPA3 is downgrade
+*detection*, not an active SAE attack; the inline-bridge NAC bypass needs a real 802.1X switch the
+emulator cannot model; SDR is RX-only. Closing that gap is **hardware** — real radios, real clients,
+real RF — not more features.
 
 See [PLAN.md](PLAN.md) for the order of work.
 
