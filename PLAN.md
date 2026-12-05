@@ -91,7 +91,11 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       with the device as router and DNS, bound to the audit radio (udp/67) — plus the firewall's
       admit of the CLIENTS zone to the portal's HTTP and a prerouting redirect of stray client
       DNS/HTTP to the device, so an associated client is pointed at the portal and out the uplink.
-      An IP-speaking emulated client to drive it over the air end to end is FlipperOneEmu work.)
+      The whole land now runs **over the air** (FlipperOneEmu's air clients speak IP): a client
+      on the medium joins the rogue AP, takes a lease from our DHCP, runs its OS captive-portal
+      check, is redirected to our sign-in page, and submits a login the portal captures
+      (`tests/land_check.py`: associate → lease → land → capture, the log recording
+      `rogue-ap.start → dhcp.lease → portal.capture`).)
 - ☑ Deauthentication, scope-gated and logged. (Increment 2: the `deauth` module injects
       deauthentication frames off a monitor interface — a broadcast flood or a frame at one
       client — gated at the core on the BSSID, and the client when named; logged.)

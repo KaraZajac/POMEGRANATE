@@ -135,13 +135,19 @@ def link_up(iface):
 
 
 def address_add(iface, cidr):
-    """add @cidr to @iface and bring it up; True on success (an address already
-    present counts as success). The portal's gateway address lives here."""
+    """add @cidr to @iface and bring it up; True on success. An address already
+    present counts as success — the rogue AP's DHCP and portal deliberately
+    share one gateway address, so whichever starts second finds it there. On any
+    add failure (a duplicate reported oddly, a transient, a peer that just added
+    it) we verify the address is actually on the interface and treat that as
+    success, so the two never race each other out of starting."""
     _run("ip", "link", "set", iface, "up")
     r = _run("ip", "addr", "add", cidr, "dev", iface)
-    if r is None:
-        return False
-    return r.returncode == 0 or "File exists" in (r.stderr or "")
+    if r is not None and (r.returncode == 0 or "File exists" in (r.stderr or "")):
+        return True
+    show = _run("ip", "-o", "addr", "show", "dev", iface)        # is it there?
+    return bool(show and show.returncode == 0
+                and cidr.split("/")[0] in (show.stdout or ""))
 
 
 def address_del(iface, cidr):
