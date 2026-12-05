@@ -206,6 +206,20 @@ what was done, and the captures by content hash) — is generated and downloaded
 Markdown from the browser, the same document `pomctl report` prints. With it the
 web UI (M6) is complete. See [docs/WEBUI.md](docs/WEBUI.md).
 
+**M8 — packaging — makes it ship.** POMEGRANATE installs onto a Flipper One with
+one script (`packaging/install.sh`): the core package, the `pomegranated` /
+`pomctl` launchers, and a systemd service that runs the core as root and lets
+systemd own `/run/pomegranate` and `/var/lib/pomegranate` — idempotent (it
+upgrades in place), with a clean uninstall that keeps the engagement evidence.
+First run is one step: `pomctl setup` shows the authorization terms, opens a
+scoped engagement, and records the operator's **affirmation** of authorization —
+operator, terms version, a hash of the terms, timestamped — into the log and onto
+the report cover (recorded as evidence, not a second gate: transmitting still
+turns on the authorization reference and a non-empty allow-scope). And the panel
+ships as a FlipCTL app through an `apps.toml` channel — the official catalogue, or
+our own (`packaging/build-channel.py`) for when it will not carry offensive
+tooling. See [docs/PACKAGING.md](docs/PACKAGING.md).
+
 See [PLAN.md](PLAN.md) for the order of work.
 
 ## License

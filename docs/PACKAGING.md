@@ -99,7 +99,45 @@ DESTDIR=/tmp/stage packaging/install.sh
   the installer for real, and proves the installed service starts, answers on
   the default socket, survives a restart, and uninstalls cleanly.
 
-## Still to come
+## Distribution (the FlipCTL app)
 
-- Distribution: the panel as a proper FlipCTL app package, through the catalogue
-  or — if it will not carry offensive tooling — our own channel.
+The on-device panel ([PANEL.md](PANEL.md)) is a FlipCTL app — a `panel.fap.py`
+with a `# /// flipctl … # ///` manifest. FlipCTL installs apps from a
+**catalogue**: an `apps.toml` index (the format FlipCTL's own catalogue uses,
+`flipperdevices/flipctl-apps` — an array of `[[app]]` tables with name, path,
+url, sha256, size and an optional runtime). There are two routes to a device:
+
+1. **The official catalogue.** Submit the panel to `flipctl-apps` so the App
+   Manager carries it. Whether Flipper's catalogue will list offensive security
+   tooling is their call, hence —
+2. **Our own channel.** `packaging/build-channel.py` assembles one into
+   `dist/channel/`: the panel app, plus an `apps.toml` that points at it with its
+   SHA-256 and size.
+
+   ```
+   packaging/build-channel.py --base-url https://your.host/pomegranate
+   ```
+
+   Host that directory anywhere. Then on the device either point the FlipCTL App
+   Manager at the `apps.toml`, or fetch the app directly:
+
+   ```
+   fo_app.py fetch https://your.host/pomegranate/panel.fap.py \
+             POMEGRANATE/panel.fap.py <sha256> <size>
+   ```
+
+   The Python Runtime the panel needs (`provides = "py"`) comes from FlipCTL's
+   own catalogue; our channel carries only the app.
+
+Tested: `tests/channel_unit.py` (host) builds a channel and checks the `apps.toml`
+is valid FlipCTL format with the hash and size matching the app bytes;
+`tests/channel_check.py` serves the channel and installs the panel from it on the
+emulated device, verifying the integrity metadata (and that a tampered hash is
+refused).
+
+> **Pre-release note.** The Flipper One and FlipCTL are pre-release, so this
+> follows FlipCTL's `apps.toml` as the emulator models it. The emulator's
+> `fo_app.py` reads only the official catalogue URL, so having FlipCTL consume
+> *our* `apps.toml` as a catalogue end to end on the device needs a
+> custom-catalogue option in FlipperOneEmu — a small follow-up. The app itself,
+> and installing it from our served channel, are proven on the emulator today.

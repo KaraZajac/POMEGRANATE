@@ -219,8 +219,21 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
 - ☐ Two-port inline bridge (a device and its wall port), for 802.1X / NAC-bypass testing.
 - ☐ Wired recon: LLDP / CDP, DHCP, VLAN discovery, reachability.
 
-## M8: Packaging ◐
-- ☐ Ship as a FlipCTL app; if the catalogue will not carry offensive tooling, our own channel.
+## M8: Packaging ☑
+- ☑ Ship as a FlipCTL app; if the catalogue will not carry offensive tooling, our own channel.
+      (Increment 3: the panel is a FlipCTL `.fap.py` (M6); distribution is the catalogue — an
+      `apps.toml` index, FlipCTL's own format (`flipperdevices/flipctl-apps`). `packaging/
+      build-channel.py` assembles **our own channel** into `dist/channel/`: the panel app plus a
+      generated `apps.toml` pointing at it with its SHA-256 and size, for when the official
+      catalogue will not carry offensive tooling. Host the directory, point the App Manager at
+      the `apps.toml`, or fetch the app directly. Host-tested (`tests/channel_unit.py`: the
+      `apps.toml` is valid FlipCTL format with the hash and size matching the app bytes) and on
+      the emulated device (`tests/channel_check.py`: the panel installs from our served channel,
+      integrity verified, a tampered hash refused). See [docs/PACKAGING.md](docs/PACKAGING.md).
+      Pre-release caveat (flagged honestly): the emulator's `fo_app.py` reads only the official
+      catalogue URL, so consuming our `apps.toml` *as a catalogue* end to end on the device
+      needs a custom-catalogue option in FlipperOneEmu — a small follow-up; the app and the
+      served-channel install are proven today.)
 - ☑ Install / first run: accept authorization terms, set the engagement.
       (Increment 1: the installer and the service. `packaging/install.sh` lays the core
       package, the `pomegranated` / `pomctl` launchers and a systemd unit onto a Flipper One
