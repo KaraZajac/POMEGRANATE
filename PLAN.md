@@ -226,8 +226,16 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       VLAN, VTP domain, addresses, through LLC/SNAP). `neighbour()` folds an LLDP or CDP frame
       into one uniform view. DHCP on the wire is read by the existing `dhcp` codec. A short or
       malformed frame fails closed. Host-tested with synthetic frames (`tests/wired_unit.py`, 14
-      checks). See [docs/WIRED.md](docs/WIRED.md). Next: the wired-recon module — capture on a
-      `target` wired port and build the live wired picture over the API.)
+      checks). See [docs/WIRED.md](docs/WIRED.md).
+      Increment 2: the wired-recon module — `wiredrecon.py`, the wired sibling of `recon`
+      (side both, needs a `target` wired port, transmits nothing). It captures on that port
+      (an `AF_PACKET` raw socket) and keeps a live picture: the LLDP/CDP neighbours (device,
+      port, platform, native VLAN, management addresses) and the VLANs seen (an 802.1Q tag, or
+      a switch's native VLAN). Served as the open `wired` op (`pomctl wired`). The picture is
+      pure, so it is host-tested (`tests/wiredrecon_unit.py`, 10 checks); on the emulator it is
+      driven end to end — the second Ethernet port wired to a stream socket (`run --lan`), LLDP
+      and CDP injected as a switch would, the module catching them (`tests/wired_check.py`).
+      Next: DHCP on the wire and reachability folded in, then the two-port inline bridge.)
 
 ## M8: Packaging ☑
 - ☑ Ship as a FlipCTL app; if the catalogue will not carry offensive tooling, our own channel.

@@ -253,6 +253,25 @@ def _print(cmd, resp):
         if st:
             print("  " + "  ".join(f"{k}={v}" for k, v in st.items()
                                    if k != "channels"))
+    elif cmd == "wired":
+        st = resp.get("status", {})
+        line = "listening" if st.get("listening") else "stopped"
+        if st.get("iface"):
+            line += f"  iface={st['iface']}"
+        if st.get("error"):
+            line += f"  error={st['error']}"
+        print(f"wired: {line}")
+        nbs = resp.get("neighbours", [])
+        print(f"  neighbours ({len(nbs)}):")
+        for nb in nbs:
+            nv = f"  vlan {nb['native_vlan']}" if nb.get("native_vlan") else ""
+            mgmt = ("  " + ",".join(nb["mgmt"])) if nb.get("mgmt") else ""
+            print(f"    [{nb['proto']}] {nb.get('device') or nb.get('src')}  "
+                  f"port {nb.get('port') or '?'}  "
+                  f"{nb.get('platform') or ''}{nv}{mgmt}")
+        vls = resp.get("vlans", [])
+        print(f"  vlans ({len(vls)}): "
+              + ", ".join(f"{v['vid']}({'/'.join(v['sources'])})" for v in vls))
     elif cmd == "recon":
         st = resp.get("status", {})
         line = "scanning" if st.get("scanning") else "stopped"
@@ -416,6 +435,8 @@ def _request(args):
         return "modules", {}
     if c == "recon":
         return "recon", {}
+    if c == "wired":
+        return "wired", {}
     if c == "capture":
         return "capture", {}
     if c == "portal":
@@ -508,6 +529,7 @@ def _build_parser():
     sub.add_parser("ble", help="the BLE devices seen (Bluetooth recon)")
     sub.add_parser("plugins", help="the drop-in modules loaded at startup")
     sub.add_parser("recon", help="the live recon picture (APs and stations)")
+    sub.add_parser("wired", help="the wired recon picture (neighbours and VLANs)")
     sub.add_parser("capture", help="captured handshakes and PMKIDs (hashcat 22000)")
     sub.add_parser("portal", help="the captive/evil portal and its captures")
     sub.add_parser("dhcp", help="the DHCP server for the rogue AP's clients")

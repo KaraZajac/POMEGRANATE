@@ -46,6 +46,7 @@ from . import eviltwin as _eviltwin      # noqa: F401 (registers the module)
 from . import portal as _portal          # noqa: F401 (registers the module)
 from . import recon as _recon            # noqa: F401 (registers the module)
 from . import rogueap as _rogueap        # noqa: F401 (registers the module)
+from . import wiredrecon as _wiredrecon  # noqa: F401 (registers the module)
 from . import roles as roles_mod
 from . import webui
 from .api import DEFAULT_HTTP_PORT, recv_line, sock_path
@@ -213,6 +214,12 @@ class Daemon:
         r = self._modules.get("recon")
         if r is None:
             return {"ok": False, "error": "recon not available"}
+        return {"ok": True, "status": r.status(), **r.picture()}
+
+    def h_wired(self, req):
+        r = self._modules.get("wired-recon")
+        if r is None:
+            return {"ok": False, "error": "wired-recon not available"}
         return {"ok": True, "status": r.status(), **r.picture()}
 
     def recon_picture(self):
@@ -622,6 +629,7 @@ class Daemon:
         "module.stop": h_module_stop,
         "module.configure": h_module_configure,
         "recon": h_recon,
+        "wired": h_wired,
         "capture": h_capture,
         "portal": h_portal,
         "dhcp": h_dhcp,
@@ -659,7 +667,7 @@ class Daemon:
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "location",
                           "wigle", "pool", "ble", "plugins", "interfaces",
-                          "modules", "module.status", "recon", "capture",
+                          "modules", "module.status", "recon", "wired", "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
                           "engagement.report", "engagement.terms",

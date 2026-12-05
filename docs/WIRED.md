@@ -28,10 +28,29 @@ Every accessor is bounds-checked; a short or malformed frame yields an object
 with `ok` false, never an exception (a wire carries plenty of both). Host-tested
 with synthetic frames in `tests/wired_unit.py`.
 
+## Wired recon (the module)
+
+`wiredrecon.py` is the wired sibling of `recon`: a module (side both, needs a
+wired port in the `target` role, transmits nothing) that captures on that port
+with an `AF_PACKET` raw socket and keeps a live picture:
+
+- **neighbours** — each LLDP or CDP announcement folded into one record (the
+  device, the port you are on, the platform, the native VLAN, management
+  addresses), with first/last seen and a count;
+- **VLANs** — every VLAN id seen and how: an 802.1Q tag on the wire, or a
+  switch's native VLAN learnt from LLDP/CDP.
+
+The picture is pure — fed parsed frames — so it is host-tested without hardware
+(`tests/wiredrecon_unit.py`); the capture runs on the device. The core serves it
+as the open `wired` op (`pomctl wired`). On the emulator it is driven end to
+end: the second Ethernet port wired to a stream socket (`run --lan`), LLDP and
+CDP injected as a switch would put them on the wire, and the module catching
+them (`tests/wired_check.py`).
+
 ## Next
 
-- The wired-recon **module**: capture on a wired interface in the `target` role,
-  build the live wired picture (neighbours, the DHCP-learnt network, the VLANs,
-  reachability), and serve it over the API — the wired sibling of `recon`.
+- **DHCP on the wire and reachability** folded into the picture (the existing
+  `dhcp` codec reads an offer or ack the port sees; reachability probes the
+  segment actively).
 - The two-port **inline bridge** (`end0` ↔ `end1`), transparent, for
   802.1X / NAC-bypass testing.
