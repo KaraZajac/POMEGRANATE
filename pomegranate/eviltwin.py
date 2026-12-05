@@ -44,7 +44,7 @@ class EvilTwin(Module):
         super().__init__(core)
         self._ssid = None
         self._channel = 1
-        self._eap = "peap-mschapv2"
+        self._eap = "mschapv2"          # the live method; peap/ttls need the TLS tunnel
         self._bssid = EVILTWIN_BSSID
         self._iface = None
         self._mon = None
@@ -71,6 +71,10 @@ class EvilTwin(Module):
             if e not in ("peap-mschapv2", "ttls-mschapv2", "mschapv2"):
                 raise ModuleError("eviltwin: eap must be peap-mschapv2, "
                                   "ttls-mschapv2 or mschapv2")
+            # The live AP runs bare EAP-MSCHAPv2 today; peap/ttls are accepted
+            # as the method to offer once the TLS tunnel lands (a refinement),
+            # but the inner exchange is MSCHAPv2 either way. status() reports
+            # what actually runs.
             self._eap = e
 
     def start(self):
@@ -259,7 +263,8 @@ class EvilTwin(Module):
             n_cap, n_sta = len(self._captures), len(
                 [k for k in self._stations if k != "_test"])
         return {"ssid": self._ssid, "bssid": self._bssid,
-                "channel": self._channel, "eap": self._eap, "iface": self._iface,
+                "channel": self._channel, "eap": self._eap,
+                "method": "eap-mschapv2", "iface": self._iface,
                 "running": self.running(), "clients": n_sta, "captures": n_cap,
                 "file": capfile if n_cap else None, "error": self._error}
 
