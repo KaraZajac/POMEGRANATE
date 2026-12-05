@@ -215,9 +215,19 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
 - ☑ Report generation from the engagement log (core `report.py` + the open
       `engagement.report` op; the web UI downloads it, `pomctl report` prints it).
 
-## M7: The wired side ☐
+## M7: The wired side ◐
 - ☐ Two-port inline bridge (a device and its wall port), for 802.1X / NAC-bypass testing.
-- ☐ Wired recon: LLDP / CDP, DHCP, VLAN discovery, reachability.
+- ◐ Wired recon: LLDP / CDP, DHCP, VLAN discovery, reachability.
+      (Increment 1: the parser — `pomegranate/wired.py`, the wired analogue of `dot11.py`. A
+      pure, defensive reader of the frames a switch and its neighbours put on the wire: Ethernet
+      and 802.1Q (peeling C-TAG and stacked S-TAG, and recognising an 802.3 length field); LLDP
+      (chassis / port ids, system name and description, capabilities, management addresses, and
+      the 802.1 port VLAN id and VLAN names); and CDP (device, port, platform, software, native
+      VLAN, VTP domain, addresses, through LLC/SNAP). `neighbour()` folds an LLDP or CDP frame
+      into one uniform view. DHCP on the wire is read by the existing `dhcp` codec. A short or
+      malformed frame fails closed. Host-tested with synthetic frames (`tests/wired_unit.py`, 14
+      checks). See [docs/WIRED.md](docs/WIRED.md). Next: the wired-recon module — capture on a
+      `target` wired port and build the live wired picture over the API.)
 
 ## M8: Packaging ☑
 - ☑ Ship as a FlipCTL app; if the catalogue will not carry offensive tooling, our own channel.
