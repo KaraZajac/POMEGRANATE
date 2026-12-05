@@ -206,6 +206,23 @@ what was done, and the captures by content hash) — is generated and downloaded
 Markdown from the browser, the same document `pomctl report` prints. With it the
 web UI (M6) is complete. See [docs/WEBUI.md](docs/WEBUI.md).
 
+**M7 — the wired side — is done.** POMEGRANATE's two Ethernet ports do wired
+reconnaissance and host a transparent inline bridge. Wired recon (`wired.py` and
+the `wired-recon` module) listens on a port in the target role and builds a live
+picture from what a switch and its neighbours put on the wire: the LLDP and CDP
+neighbours (the switch, its model, the port you are on, its native VLAN and
+management address), the VLANs seen, the network a DHCP offer reveals, and a
+passive inventory of the segment's IP hosts — POMEGRANATE's own clean-room
+Ethernet / LLDP / CDP parser, transmitting nothing. The **inline bridge**
+(`bridge.py`) is the red wired module: dropped between a victim device and its
+wall port, it bridges the two Ethernet ports transparently and forwards the
+victim's 802.1X so the switch sees only the victim — a NAC-bypass insertion —
+scope-gated at the core like every transmitting module, with no address of its
+own and the victim's MAC learnt from the wire. All host-tested and driven on the
+emulated Flipper One (the second Ethernet port wired to a stream socket), with
+the live bypass against a real 802.1X switch flagged as needing a NAC the
+emulator has no model of. See [docs/WIRED.md](docs/WIRED.md).
+
 **M8 — packaging — makes it ship.** POMEGRANATE installs onto a Flipper One with
 one script (`packaging/install.sh`): the core package, the `pomegranated` /
 `pomctl` launchers, and a systemd service that runs the core as root and lets
