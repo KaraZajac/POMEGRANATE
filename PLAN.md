@@ -116,9 +116,11 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       `downgradable`; checked against the exact RSN elements the emulator's WPA2 and WPA3 APs emit.
       Recon's AP records now carry `suite`/`akms`/`mfp`/`transition`, and the `downgrade` op
       (`pomctl downgrade`) reports the downgrade-susceptible networks. The active step — a WPA2 twin
-      of a transition SSID + capture — reuses the rogue-AP and capture modules; driving a real WPA3
-      client down needs an SAE-speaking emulated client (FlipperOneEmu work), so the finding is what
-      this delivers, verified on host and on the device.)
+      of a transition SSID + capture — reuses the rogue-AP and capture modules. Detection is now
+      proven against a **real transition AP over the air** too: the shared-air medium can beacon a
+      WPA2+WPA3 transition network (`wifi_air.py --beacon-security wpa3-transition`), recon hears it
+      and the analyzer flags it downgradable (`tests/downgrade_live_check.py`) — the real-AP version
+      of the crafted-beacon check.)
 
 ## M5: Blue modules ◐
 - ◐ Detect rogue / evil-twin access points (duplicate SSID/BSSID, signal and fingerprint
