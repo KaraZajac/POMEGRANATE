@@ -319,7 +319,7 @@ in a sensible order; the big/fuzzy ones get lightweight slices.
 - ☑ Fleet / remote management (`c2.py`): a bounded self-hosted C2 agent — beacon status, run only campaign/payload/report/stop tasks (each still through the gates); the open `c2` op + gated `c2.enroll`/`unenroll`, `pomctl c2*`. See [docs/FLEET.md](docs/FLEET.md).
 - ☑ A plugin / module ecosystem (`plugins.py`): drop a `Module` in `<state-dir>/plugins/` and the core loads it at startup like a built-in; the open `plugins` op, `pomctl plugins`, tolerant `module.build`. See [docs/PLUGINS.md](docs/PLUGINS.md).
 - ☑ On-device payloads / scripting (`payload.py`): operator-authored op-sequence scripts run through the gated API (WAIT, int/float/bool coercion); the open `payloads` op + gated `payload.run`/`stop`, `pomctl payload-*`. See [docs/PAYLOADS.md](docs/PAYLOADS.md).
-- ◐ Bluetooth recon (`ble.py` + the `blescan` module): the BLE advertising parser and the device table are host-tested; the open `ble` op + `pomctl ble`. The live HCI LE scan gates honestly on BT hardware the emulator image lacks — that, and any BT attacks, are the remaining hardware work.
+- ☑ Bluetooth recon (`ble.py` + the `blescan` module): the BLE advertising parser, the device table, and now a **live HCI LE scan** (`btsniff.py` — a raw HCI socket, the controller brought up, an LE scan turned on, each advertising report fed to the table). The open `ble` op + `pomctl ble`. Proven on the emulator's shared BLE air (`run --bt-air` + `bt_air.py`'s scene) in `tests/ble_check.py`: the scan captures the advertisers — an Apple device, a named one, a service. BT *attacks* (spoofing, spam) remain a later red step.
 
 ## Not now
 - The SDR module and Bluetooth as further audit sources (keep the module API open to them).

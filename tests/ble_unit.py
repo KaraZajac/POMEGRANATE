@@ -14,10 +14,12 @@ TX power, appearance, truncation), the device table, the honest hardware gate
 import pathlib
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from pomegranate import ble                            # noqa: E402
 from pomegranate import blescan                        # noqa: E402
+from pomegranate import btsniff                        # noqa: E402
 from pomegranate import daemon as dmod                 # noqa: E402
 from pomegranate import radio                          # noqa: E402
 
@@ -69,7 +71,7 @@ def main():
       and devs[0]["count"] == 2 and devs[0]["name"] == "Pixel"
       and devs[0]["rssi"] == -42 and devs[1]["name"] == "Tag", f"devs={devs}")
 
-    # 4. the live scan gates honestly on BT hardware (mock availability)
+    # 4. the live scan gates honestly on BT hardware (availability mocked)
     orig = radio.bt_available
     try:
         radio.bt_available = lambda: False
@@ -82,12 +84,38 @@ def main():
         c("start refuses honestly when no BT adapter is present",
           raised and not bs2.running()
           and bs2.status()["available"] is False)
-        radio.bt_available = lambda: True
-        bs2.start()
-        c("start comes up when a BT adapter is present", bs2.running())
-        bs2.stop()
     finally:
         radio.bt_available = orig
+
+    # 4b. with an adapter, the live loop runs and feeds the table (btsniff
+    #     mocked — the real HCI scan is the on-device check)
+    class FakeSock:
+        def close(self):
+            pass
+
+    saved = (radio.bt_available, btsniff.open_hci, btsniff.set_scan,
+             btsniff.reports)
+    try:
+        radio.bt_available = lambda: True
+        btsniff.open_hci = lambda *a, **k: FakeSock()
+        btsniff.set_scan = lambda *a, **k: None
+        btsniff.reports = lambda sock, stop: iter(
+            [("de:ad:be:ef:00:01", adv, -55)])
+        bs3 = blescan.BleScan(FakeCore())
+        bs3.start()
+        for _ in range(50):                 # let the reader thread feed once
+            if bs3.devices():
+                break
+            time.sleep(0.02)
+        running_before = bs3.running()
+        bs3.stop()
+        c("with an adapter, the live loop scans and feeds the device table",
+          running_before and not bs3.running()
+          and "de:ad:be:ef:00:01" in {x["addr"] for x in bs3.devices()},
+          f"devices={bs3.devices()}")
+    finally:
+        (radio.bt_available, btsniff.open_hci, btsniff.set_scan,
+         btsniff.reports) = saved
 
     # 5. the module declares what it is, and the open `ble` op answers
     d = blescan.BleScan(FakeCore()).describe()
