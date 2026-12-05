@@ -253,6 +253,16 @@ def _print(cmd, resp):
         if st:
             print("  " + "  ".join(f"{k}={v}" for k, v in st.items()
                                    if k != "channels"))
+    elif cmd == "bridge":
+        st = resp.get("status", {})
+        if st.get("up"):
+            vm = f"  victim {st['victim_mac']}" if st.get("victim_mac") else ""
+            print(f"bridge {st.get('bridge')}: {st.get('wall')} <-> "
+                  f"{st.get('victim')}  net {st.get('net')}  "
+                  f"EAPOL {'fwd' if st.get('eapol_forwarded') else 'blocked'}{vm}")
+        else:
+            print(f"bridge: down  (wall={st.get('wall')} victim={st.get('victim')}"
+                  f" net={st.get('net')})")
     elif cmd == "wired":
         st = resp.get("status", {})
         line = "listening" if st.get("listening") else "stopped"
@@ -449,6 +459,8 @@ def _request(args):
         return "recon", {}
     if c == "wired":
         return "wired", {}
+    if c == "bridge":
+        return "bridge", {}
     if c == "capture":
         return "capture", {}
     if c == "portal":
@@ -502,6 +514,14 @@ def _request(args):
                 kw["lease"] = args.lease
             if args.eap is not None:
                 kw["eap"] = args.eap
+            if args.wall is not None:
+                kw["wall"] = args.wall
+            if args.victim is not None:
+                kw["victim"] = args.victim
+            if args.bridge is not None:
+                kw["bridge"] = args.bridge
+            if args.net is not None:
+                kw["net"] = args.net
         return f"module.{args.action}", kw
     return "status", {}
 
@@ -592,6 +612,15 @@ def _build_parser():
                     help="configure (dhcp): lease time in seconds")
     md.add_argument("--eap", choices=["peap-mschapv2", "ttls-mschapv2"],
                     help="configure (eviltwin): the EAP method to offer")
+    md.add_argument("--wall",
+                    help="configure (inline-bridge): the wall-side Ethernet port")
+    md.add_argument("--victim",
+                    help="configure (inline-bridge): the victim-side Ethernet port")
+    md.add_argument("--bridge",
+                    help="configure (inline-bridge): the bridge name")
+    md.add_argument("--net",
+                    help="configure (inline-bridge): the target network (scope)")
+    sub.add_parser("bridge", help="the inline bridge (802.1X / NAC-bypass)")
     sub.add_parser("interfaces", aliases=["if"],
                    help="the interfaces and their roles")
     sr = sub.add_parser("set-role", help="assign a role to an interface")

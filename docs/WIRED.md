@@ -52,9 +52,29 @@ end: the second Ethernet port wired to a stream socket (`run --lan`), LLDP and
 CDP injected as a switch would put them on the wire, and the module catching
 them (`tests/wired_check.py`).
 
+## Inline bridge (802.1X / NAC-bypass)
+
+`bridge.py` is the red wired module: a transparent two-port bridge placed between
+a victim device and its wall port. The victim's 802.1X authentication crosses it
+(the bridge forwards the EAPOL group address) and the switch sees only the
+victim's MAC, so the operator can ride the segment the victim authenticated onto.
+It is **scope-gated** like every transmitting module — the core authorises the
+target network before the bridge is built (fail-closed, logged), so it cannot be
+inserted onto a network the engagement does not cover. The bridge takes its two
+ports by configuration (`module configure inline-bridge --wall end0 --victim end1
+--net 10.0.0.0/24`), has no address of its own, and learns the victim's MAC from
+the frames crossing it; `pomctl bridge` shows its state.
+
+Built and checked on the emulator (`tests/bridge_unit.py` and
+`tests/bridge_check.py`: the gate refuses an out-of-scope target, an in-scope
+start raises the bridge with both ports enslaved and EAPOL forwarded, a frame on
+the victim side is learnt as the victim's MAC, and stop tears it down). Standing a
+real 802.1X switch to bypass, and the piggyback injection onto the authenticated
+segment, are beyond the emulator's model (it has no NAC) — flagged, not faked.
+
 ## Next
 
-- The two-port **inline bridge** (`end0` ↔ `end1`), transparent, for
-  802.1X / NAC-bypass testing.
+- The live 802.1X / NAC bypass against a real authenticator — the piggyback onto
+  the authenticated segment (the emulator has no NAC to model it).
 - Active **reachability** — an ARP or ping sweep of the segment — as a
   scope-gated, transmitting step (wired recon itself only listens).

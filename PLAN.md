@@ -215,8 +215,22 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
 - ☑ Report generation from the engagement log (core `report.py` + the open
       `engagement.report` op; the web UI downloads it, `pomctl report` prints it).
 
-## M7: The wired side ◐
-- ☐ Two-port inline bridge (a device and its wall port), for 802.1X / NAC-bypass testing.
+## M7: The wired side ☑
+- ☑ Two-port inline bridge (a device and its wall port), for 802.1X / NAC-bypass testing.
+      (`bridge.py`, the red wired module: a transparent two-port bridge placed between a victim
+      and its wall port. The victim's 802.1X crosses it (the bridge forwards the EAPOL group
+      address) and the switch sees only the victim, so the operator rides the authenticated
+      segment. Scope-gated like every transmitting module — the core authorises the target
+      network before the bridge is built (fail-closed, logged). It takes its two ports by
+      config (`module configure inline-bridge --wall end0 --victim end1 --net 10.0.0.0/24`),
+      has no address of its own, learns the victim's MAC, and reports over the open `bridge` op
+      (`pomctl bridge`). Host-tested (`tests/bridge_unit.py`, 8: the `ip` plan/teardown, the FDB
+      parse, and that start refuses before touching `ip` — no ports, same port, no net, no
+      engagement, out of scope) and on the device (`tests/bridge_check.py`, 6: `run --net --lan`,
+      the gate refuses an out-of-scope net, an in-scope start raises the bridge with both ports
+      enslaved and EAPOL forwarded, a frame on the victim side is learnt as the victim's MAC,
+      stop tears it down). The live bypass against a real NAC and the piggyback injection are
+      beyond the emulator (no 802.1X switch) — flagged, not faked. See [docs/WIRED.md](docs/WIRED.md).)
 - ☑ Wired recon: LLDP / CDP, DHCP, VLAN discovery, reachability.
       (Increment 1: the parser — `pomegranate/wired.py`, the wired analogue of `dot11.py`. A
       pure, defensive reader of the frames a switch and its neighbours put on the wire: Ethernet

@@ -38,6 +38,7 @@ from . import report as report_mod
 from . import wigle as wigle_mod
 from . import apwatch as _apwatch        # noqa: F401 (registers the module)
 from . import blescan as _blescan        # noqa: F401 (registers the module)
+from . import bridge as _bridge          # noqa: F401 (registers the module)
 from . import capture as _capture        # noqa: F401 (registers the module)
 from . import deauth as _deauth          # noqa: F401 (registers the module)
 from . import deauthwatch as _deauthwatch  # noqa: F401 (registers the module)
@@ -221,6 +222,12 @@ class Daemon:
         if r is None:
             return {"ok": False, "error": "wired-recon not available"}
         return {"ok": True, "status": r.status(), **r.picture()}
+
+    def h_bridge(self, req):
+        r = self._modules.get("inline-bridge")
+        if r is None:
+            return {"ok": False, "error": "inline-bridge not available"}
+        return {"ok": True, "status": r.status()}
 
     def recon_picture(self):
         """recon's live picture (access points + stations), or None if recon is
@@ -630,6 +637,7 @@ class Daemon:
         "module.configure": h_module_configure,
         "recon": h_recon,
         "wired": h_wired,
+        "bridge": h_bridge,
         "capture": h_capture,
         "portal": h_portal,
         "dhcp": h_dhcp,
@@ -667,7 +675,8 @@ class Daemon:
     # a new op is closed to unauthenticated callers until it is listed here.
     OPEN_OPS = frozenset({"ping", "status", "firewall", "uplink", "location",
                           "wigle", "pool", "ble", "plugins", "interfaces",
-                          "modules", "module.status", "recon", "wired", "capture",
+                          "modules", "module.status", "recon", "wired", "bridge",
+                          "capture",
                           "portal", "dhcp", "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
                           "engagement.report", "engagement.terms",
