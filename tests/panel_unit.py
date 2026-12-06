@@ -143,6 +143,25 @@ def main():
       any(row[0] == "text" and "more" in row[1] for row in rows),
       f"rows={rows}")
 
+    # the overview surfaces the transmit gate and the fail-closed scope warning
+    tx = {"status": {"ok": True},
+          "engagement": {"ok": True, "can_transmit": True,
+                         "engagement": {"name": "jobA",
+                                        "scope": {"allow": {"ssid": ["CorpNet"]}}}},
+          "modules": {"ok": True, "modules": []},
+          "recon": {"ok": True, "status": {"scanning": False}},
+          "apwatch": {"ok": True, "findings": []},
+          "deauthwatch": {"ok": True, "findings": []}}
+    rtx = panel.overview_rows(tx)
+    c("overview shows the transmit gate (may transmit) and no scope warning",
+      ("pair", "Transmit", "may transmit", False) in rtx and
+      not any(row[0] == "text" and "Allow-list empty" in row[1] for row in rtx),
+      f"rtx={rtx}")
+    c("overview warns read-only when the allow-list is empty",
+      ("pair", "Transmit", "read-only", True) in r and
+      any(row[0] == "text" and "Allow-list empty" in row[1] for row in r),
+      f"r={r}")
+
     # --- ap_rows / station_rows (the drill-down views) --------------------
     reach = {"status": {"ok": True},
              "recon": {"ok": True,
@@ -227,6 +246,10 @@ def main():
       ("pair", "handshake CorpNet", "abc123de", False) in cr and
       ("pair", "login alice", "deadbeef", False) in cr and
       ("pair", "eap bob", "Corp-EAP", False) in cr, f"cr={cr}")
+    c("capture_rows groups the evidence under type headers",
+      ("text", "Handshakes / PMKIDs", True) in cr and
+      ("text", "Portal logins", True) in cr and
+      ("text", "EAP credentials", True) in cr, f"cr={cr}")
     cr_empty = panel.capture_rows({"status": {"ok": True}})
     c("capture_rows on nothing titles the screen and says so",
       ("text", "CAPTURES (0)", False) in cr_empty and

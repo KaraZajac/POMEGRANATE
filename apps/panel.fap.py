@@ -128,14 +128,23 @@ def _screen(title, rows):
 
 
 def overview_rows(replies):
-    """the home overview."""
+    """the home overview: the engagement, the air, the device, the threats —
+    one status block, a rule, then the blue detectors' findings worst-first."""
     bad = _unreachable(replies)
     if bad:
         return bad
     rows = []
-    eng = (replies.get("engagement") or {}).get("engagement")
+    eng_reply = replies.get("engagement") or {}
+    eng = eng_reply.get("engagement")
     rows.append(("pair", "Engagement", eng.get("name") if eng else "none (idle)",
                  False))
+    if eng:
+        # the transmit gate at a glance: the one fact that decides every red
+        # module (whether this engagement may put energy on the air)
+        rows.append(("pair", "Transmit",
+                     "may transmit" if eng_reply.get("can_transmit")
+                     else "read-only",
+                     not eng_reply.get("can_transmit")))
     rec = replies.get("recon") or {}
     rst = rec.get("status") or {}
     if rst.get("scanning"):
@@ -145,10 +154,21 @@ def overview_rows(replies):
         rows.append(("pair", "Channel", str(rst.get("channel") or "-"), True))
     else:
         rows.append(("pair", "Recon", "off", False))
+    up = (replies.get("status") or {}).get("uplink") or {}
+    if up.get("active") or up.get("available") is not None:
+        uv = up.get("active") or "none"
+        if up.get("active") and up.get("forward"):
+            uv += " (fwd)"
+        rows.append(("pair", "Uplink", uv, True))
     mods = (replies.get("modules") or {}).get("modules") or []
     running = [m.get("name") for m in mods if m.get("running")]
     rows.append(("pair", "Running", ", ".join(running) if running else "none",
                  True))
+    # fail-closed: an empty allow-list keeps everything out of scope, so no
+    # module may transmit — surface it where the operator will see it
+    allow = ((eng or {}).get("scope") or {}).get("allow") or {}
+    if eng and not any(allow.get(k) for k in allow):
+        rows.append(("text", "! Allow-list empty - nothing in scope", True))
     rows.append(("rule",))
     findings = _findings(replies)
     if findings:
@@ -236,19 +256,28 @@ def capture_rows(replies):
     bad = _unreachable(replies)
     if bad:
         return bad
-    rows = []
-    for c in (replies.get("capture") or {}).get("captures") or []:
-        what = f"{c.get('kind', '?')} {c.get('essid') or c.get('ap') or '?'}"
-        rows.append(("pair", what[:20], (c.get("hash") or "")[:8], False))
-    for c in (replies.get("portal") or {}).get("captures") or []:
-        rows.append(("pair", f"login {c.get('username') or '?'}"[:20],
-                     (c.get("hash") or "")[:8], False))
-    for c in (replies.get("eviltwin") or {}).get("captures") or []:
-        rows.append(("pair", f"eap {c.get('username') or '?'}"[:20],
-                     (c.get("essid") or "")[:12], False))
-    title = f"CAPTURES ({len(rows)})"
-    if not rows:
+    cap = (replies.get("capture") or {}).get("captures") or []
+    plog = (replies.get("portal") or {}).get("captures") or []
+    eap = (replies.get("eviltwin") or {}).get("captures") or []
+    title = f"CAPTURES ({len(cap) + len(plog) + len(eap)})"
+    if not (cap or plog or eap):
         return _screen(title, [("text", "No captures yet", True)])
+    rows = []
+    if cap:                                             # handshakes / PMKIDs
+        rows.append(("text", "Handshakes / PMKIDs", True))
+        for c in cap:
+            what = f"{c.get('kind', '?')} {c.get('essid') or c.get('ap') or '?'}"
+            rows.append(("pair", what[:20], (c.get("hash") or "")[:8], False))
+    if plog:                                            # captive-portal logins
+        rows.append(("text", "Portal logins", True))
+        for c in plog:
+            rows.append(("pair", f"login {c.get('username') or '?'}"[:20],
+                         (c.get("hash") or "")[:8], False))
+    if eap:                                             # enterprise EAP creds
+        rows.append(("text", "EAP credentials", True))
+        for c in eap:
+            rows.append(("pair", f"eap {c.get('username') or '?'}"[:20],
+                         (c.get("essid") or "")[:12], False))
     return _screen(title, rows)
 
 
