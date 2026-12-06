@@ -389,12 +389,76 @@
   }
   footer .mono { color:var(--dim); }
 
+  /* ===== app shell: left sidebar + tabbed views ====================== */
+  body { display:flex; align-items:stretch; min-height:100vh; }
+  .sidebar {
+    width:216px; flex:none; display:flex; flex-direction:column;
+    background:var(--panel); border-right:1px solid var(--border);
+    position:sticky; top:0; height:100vh; overflow-y:auto; z-index:6;
+  }
+  .sidebar .brand { padding:18px 16px 14px; }
+  .sidebar .brand h1 { font-size:16px; letter-spacing:.06em; }
+  .sidebar nav { display:flex; flex-direction:column; gap:2px; padding:8px 12px; flex:1; }
+  .nav-item {
+    display:block; padding:9px 13px; border-radius:9px; color:var(--dim);
+    text-decoration:none; font-size:13.5px; font-weight:550; position:relative;
+    border:1px solid transparent; transition:background .12s, color .12s;
+  }
+  .nav-item:hover { background:var(--panel2); color:var(--text); text-decoration:none; }
+  .nav-item.on {
+    background:color-mix(in srgb,var(--accent) 14%,transparent); color:var(--text);
+    border-color:color-mix(in srgb,var(--accent) 30%,var(--border)); font-weight:650;
+  }
+  .nav-item.on::before {
+    content:""; position:absolute; left:-12px; top:50%; transform:translateY(-50%);
+    width:3px; height:18px; border-radius:0 2px 2px 0; background:var(--accent);
+  }
+  .sidebar-foot {
+    padding:12px 18px; border-top:1px solid var(--border);
+    font-size:11px; line-height:1.8; color:var(--faint);
+  }
+  .app { flex:1; min-width:0; display:flex; flex-direction:column; }
+  /* fill the content area (an auto margin on a flex item would shrink it to fit) */
+  .app > main { width:100%; max-width:1320px; margin:0 auto; padding:24px 32px 64px; }
+  .topbar .page-title { font-size:15px; font-weight:750; letter-spacing:.02em; }
+  .view { display:none; }
+  .view.active { display:block; }
+  @media (max-width:860px) {
+    body { flex-direction:column; }
+    .sidebar { width:auto; height:auto; position:static; border-right:0;
+      border-bottom:1px solid var(--border); }
+    .sidebar .brand { padding:14px 18px 8px; }
+    .sidebar nav { flex-direction:row; flex-wrap:wrap; padding:4px 12px 10px; }
+    .nav-item { padding:7px 11px; }
+    .nav-item.on::before { display:none; }
+    .sidebar-foot { display:none; }
+  }
+
 </style>
 </head>
 <body>
-<header>
+<aside class="sidebar">
   <div class="brand"><span class="dot"></span><div class="wrap"><h1>POMEGRANATE</h1>
     <span class="sub">wi-fi security platform</span></div></div>
+  <nav id="nav">
+    <a class="nav-item" data-view="dashboard" href="#dashboard">Dashboard</a>
+    <a class="nav-item" data-view="recon" href="#recon">Recon</a>
+    <a class="nav-item" data-view="modules" href="#modules">Modules</a>
+    <a class="nav-item" data-view="captures" href="#captures">Captures</a>
+    <a class="nav-item" data-view="campaigns" href="#campaigns">Campaigns</a>
+    <a class="nav-item" data-view="portal" href="#portal">Portal</a>
+    <a class="nav-item" data-view="scope" href="#scope">Scope</a>
+    <a class="nav-item" data-view="report" href="#report">Report</a>
+    <a class="nav-item" data-view="settings" href="#settings">Settings</a>
+  </nav>
+  <div class="sidebar-foot">
+    core <span class="mono" id="ver">?</span><br>updated <span class="mono" id="updated">&mdash;</span>
+  </div>
+</aside>
+
+<div class="app">
+<header class="topbar">
+  <div class="page-title" id="page-title">Dashboard</div>
   <div class="head-right">
     <span class="eng" id="eng">&mdash;</span>
     <span class="pill" id="pill"><span class="led"></span><span id="pill-text">connecting</span></span>
@@ -418,6 +482,7 @@
 <main>
   <div class="banner" id="banner"></div>
 
+  <section class="view active" data-view="dashboard" id="view-dashboard">
   <section class="cards" id="cards"></section>
 
   <section class="block">
@@ -425,11 +490,17 @@
     <div id="threats"><div class="muted">reading&hellip;</div></div>
   </section>
 
+  </section><!-- /dashboard -->
+
+  <section class="view" data-view="modules" id="view-modules">
   <section class="block">
     <h2>Modules <span class="count" id="module-count"></span></h2>
     <div id="modules"><div class="muted">reading&hellip;</div></div>
   </section>
 
+  </section><!-- /modules -->
+
+  <section class="view" data-view="campaigns" id="view-campaigns">
   <section class="block">
     <h2>Campaigns <span class="count" id="campaign-state"></span></h2>
     <div class="campaign-run">
@@ -441,6 +512,9 @@
     </div>
   </section>
 
+  </section><!-- /campaigns -->
+
+  <section class="view" data-view="scope" id="view-scope">
   <section class="block">
     <h2>Scope <span class="count" id="scope-count"></span></h2>
     <div id="scope"><div class="muted">reading&hellip;</div></div>
@@ -462,6 +536,9 @@
     </div>
   </section>
 
+  </section><!-- /scope -->
+
+  <section class="view" data-view="portal" id="view-portal">
   <section class="block">
     <h2>Portal page</h2>
     <div class="two-col" id="portal-edit">
@@ -492,6 +569,9 @@
     </div>
   </section>
 
+  </section><!-- /portal -->
+
+  <section class="view" data-view="recon" id="view-recon">
   <section class="block two-col">
     <div>
       <h2>Access points <span class="count" id="ap-count"></span></h2>
@@ -507,11 +587,17 @@
     </div>
   </section>
 
+  </section><!-- /recon -->
+
+  <section class="view" data-view="captures" id="view-captures">
   <section class="block">
     <h2>Captures <span class="count" id="cap-count"></span></h2>
     <div id="captures"><div class="muted">reading&hellip;</div></div>
   </section>
 
+  </section><!-- /captures -->
+
+  <section class="view" data-view="report" id="view-report">
   <section class="block">
     <h2>Report</h2>
     <div class="report-actions">
@@ -527,13 +613,23 @@
       <button class="btn" id="deliver-btn">Deliver</button>
       <span class="hint" id="deliver-hint">unlock to deliver the report to a URL</span>
     </div>
+  </section><!-- /report block -->
+  </section><!-- /report view -->
+
+  <section class="view" data-view="settings" id="view-settings">
+    <section class="block">
+      <h2>Settings</h2>
+      <div class="muted">Interfaces &amp; roles, uplink, firewall, plugins, fleet
+        (C2), engagement &amp; authorization, and the API token will live here.
+        Coming next.</div>
+    </section>
   </section>
 </main>
 
 <footer>
   <span>POMEGRANATE acts only within a defined engagement. Authorized testing only.</span>
-  <span>updated <span class="mono" id="updated">&mdash;</span> &middot; core <span class="mono" id="ver">?</span></span>
 </footer>
+</div><!-- /.app -->
 
 <div id="toasts"></div>
 
@@ -1259,6 +1355,25 @@ async function saveToken() {
   }
 }
 
+// --- client-side routing: one view at a time (sidebar nav + URL hash) -----
+// Pages are shown/hidden here, not fetched: the self-contained page is still one
+// document (offline device), the nav is <a href="#view"> so the hash drives it,
+// and every view's content keeps rendering from the same poll by its element id.
+const VIEW_TITLE = { dashboard:"Dashboard", recon:"Recon", modules:"Modules",
+  captures:"Captures", campaigns:"Campaigns", portal:"Portal page",
+  scope:"Scope", report:"Report", settings:"Settings" };
+function showView(name) {
+  if (!VIEW_TITLE[name]) name = "dashboard";
+  document.querySelectorAll(".view").forEach((v) =>
+    v.classList.toggle("active", v.dataset.view === name));
+  document.querySelectorAll(".nav-item").forEach((a) =>
+    a.classList.toggle("on", a.dataset.view === name));
+  const t = document.getElementById("page-title");
+  if (t) t.textContent = VIEW_TITLE[name];
+}
+function routeFromHash() { showView((location.hash || "").replace(/^#/, "")); }
+window.addEventListener("hashchange", routeFromHash);
+
 document.getElementById("refresh").addEventListener("click", refreshAll);
 document.getElementById("unlock").addEventListener("click", onUnlockClick);
 document.getElementById("token-save").addEventListener("click", saveToken);
@@ -1287,6 +1402,7 @@ setInterval(tickUpdated, 1000);
 updateScopePlaceholder();
 updatePortalPreview();
 updateLock();
+routeFromHash();
 loop();
 </script>
 </body>
