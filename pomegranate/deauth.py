@@ -16,7 +16,6 @@ spoof of the AP: source and BSSID are the target AP, the receiver is the client
 """
 import struct
 import threading
-import time
 
 from . import radio, sniff
 from .module import Module, ModuleError, audit_wifi, register

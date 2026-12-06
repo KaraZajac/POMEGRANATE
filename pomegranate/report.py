@@ -139,7 +139,7 @@ def to_markdown(report):
     """render @report (from build) as a Markdown client report"""
     e = report["engagement"]
     s = report["summary"]
-    L = [f"# POMEGRANATE engagement report", ""]
+    L = ["# POMEGRANATE engagement report", ""]
     L.append(f"**Engagement:** {e['name'] or '—'}"
              + (f" (`{e['id']}`)" if e["id"] else ""))
     if e["client"]:

@@ -1813,7 +1813,8 @@ function render(r) {
   lastUpdate = Date.now();
 }
 async function refreshAll() {
-  const results = await Promise.all(OPS.map(op => api(op)));
+  const results = await Promise.all(OPS.map(op =>
+    api(op, op === "engagement.log" ? { limit: 20 } : undefined)));
   const r = {}; OPS.forEach((op, i) => r[op] = results[i]); render(r);
 }
 async function loop() { await refreshAll(); setTimeout(loop, REFRESH_MS); }

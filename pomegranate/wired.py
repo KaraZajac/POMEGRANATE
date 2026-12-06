@@ -244,7 +244,6 @@ def _cdp_addresses(val):
         if at + 5 > len(val):
             break
         plen = val[at + 1]
-        proto = val[at + 2:at + 2 + plen]
         at += 2 + plen
         if at + 2 > len(val):
             break

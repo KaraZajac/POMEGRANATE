@@ -107,7 +107,7 @@ def main():
               f"refused={refused}")
 
         # in scope: the bridge comes up
-        emu.pomctl(con, f"module configure inline-bridge --net 10.0.0.0/24")
+        emu.pomctl(con, "module configure inline-bridge --net 10.0.0.0/24")
         started = emu.pomctl(con, "module start inline-bridge")
         br = con.run("ip -o link show pombr0 2>/dev/null", 15) or []
         e0 = con.run(f"ip -o link show {wall} 2>/dev/null", 15) or []
