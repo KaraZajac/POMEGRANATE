@@ -2,633 +2,976 @@
 <!-- Copyright (c) 2026, Kara Zajac -- SPDX-License-Identifier: BSD-3-Clause -->
 <!-- The POMEGRANATE web UI: the second client, served by the core itself over
      its HTTP transport (management interface only). A self-contained page (no
-     external resources, for an offline device): it is a client of POST /api,
-     exactly as the panel app is a client of the Unix socket. It is the live
-     dashboard plus the token-gated controls (start / stop a module, edit the
-     engagement's scope, design the portal sign-in page) and the engagement
-     report, built by the core from the log and downloaded from the browser. -->
+     external resources, for an offline device): a client of POST /api, exactly
+     as the panel app is a client of the Unix socket. Sidebar console with the
+     live dashboard, the token-gated controls, the engagement report, and a
+     Settings page over the open config ops. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>POMEGRANATE</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ccircle%20cx='8'%20cy='9.5'%20r='5'%20fill='%23e0315b'/%3E%3Crect%20x='7'%20y='2'%20width='2'%20height='3.6'%20rx='1'%20fill='%233ecf8e'/%3E%3C/svg%3E">
+<script>(function(){try{var p=localStorage.getItem("pom_theme")||"system";var d=p==="dark"||(p!=="light"&&!matchMedia("(prefers-color-scheme: light)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();</script>
 <style>
-  /* POMEGRANATE web UI — Catppuccin: Mocha (dark, default), Latte (light).
-     A single self-contained theme; colours flow from the variables below so
-     the two palettes differ only in :root. */
-  :root {
-    /* Catppuccin Mocha */
-    --bg:#181825;          /* mantle: the page */
-    --panel:#1e1e2e;       /* base: raised cards and bars */
-    --panel2:#313244;      /* surface0: inputs, chips, secondary buttons */
-    --raise:#45475a;       /* surface1: hover / stronger fill */
-    --border:#313244;      /* surface0 */
-    --border2:#45475a;     /* surface1 */
-    --text:#cdd6f4;
-    --dim:#a6adc8;         /* subtext0 */
-    --faint:#6c7086;       /* overlay0 */
-    --accent:#f38ba8;      /* red — the pomegranate */
-    --accent2:#eba0ac;     /* maroon */
-    --leaf:#a6e3a1;        /* green — the stem/leaf, and "live/good" */
-    --high:#f38ba8;        /* red */
-    --medium:#fab387;      /* peach */
-    --low:#9399b2;         /* overlay2 */
-    --good:#a6e3a1;        /* green */
-    --info:#89b4fa;        /* blue */
-    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.6);
-    --shadow-lg:0 12px 40px -12px rgba(0,0,0,.7);
-    --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
-    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;
-  }
-  :root[data-theme="light"] { color-scheme:light;
-    --bg:#e6e9ef; --panel:#eff1f5; --panel2:#ccd0da; --raise:#bcc0cc;
-    --border:#ccd0da; --border2:#bcc0cc; --text:#4c4f69; --dim:#5c5f77;
-    --faint:#8c8fa1; --accent:#d20f39; --accent2:#e64553; --leaf:#40a02b;
-    --high:#d20f39; --medium:#fe640b; --low:#8c8fa1; --good:#40a02b;
-    --info:#1e66f5;
-    --shadow:0 1px 2px rgba(80,85,120,.10), 0 8px 24px -14px rgba(80,85,120,.35);
-    --shadow-lg:0 14px 44px -16px rgba(80,85,120,.5);
-  }
-  @media (prefers-color-scheme:light) {
-    :root:not([data-theme]) { color-scheme:light;
-      --bg:#e6e9ef; --panel:#eff1f5; --panel2:#ccd0da; --raise:#bcc0cc;
-      --border:#ccd0da; --border2:#bcc0cc; --text:#4c4f69; --dim:#5c5f77;
-      --faint:#8c8fa1; --accent:#d20f39; --accent2:#e64553; --leaf:#40a02b;
-      --high:#d20f39; --medium:#fe640b; --low:#8c8fa1; --good:#40a02b;
-      --info:#1e66f5;
-      --shadow:0 1px 2px rgba(80,85,120,.10), 0 8px 24px -14px rgba(80,85,120,.35);
-      --shadow-lg:0 14px 44px -16px rgba(80,85,120,.5);
-    }
-  }
-  * { box-sizing:border-box; }
-  html,body { margin:0; }
-  body {
-    background:
-      radial-gradient(1200px 500px at 85% -8%, color-mix(in srgb,var(--accent) 7%,transparent), transparent 70%),
-      var(--bg);
-    color:var(--text); font-family:var(--sans); font-size:14px; line-height:1.5;
-    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
-  }
-  a { color:var(--accent); text-decoration:none; }
-  a:hover { text-decoration:underline; }
+/* =========================================================================
+   POMEGRANATE console: a Catppuccin design system.
+   Mocha (dark) by default, Latte (light) under [data-theme="light"]; a tiny
+   <head> script sets data-theme before first paint, so there is no flash.
+   Principles: surfaces layer crust > mantle > base with hairline borders (no
+   gradients, glows or lift); one interactive accent (blue); red, peach and
+   green carry meaning only (danger, warning, healthy); the pomegranate red
+   belongs to the logo alone.
+   ========================================================================= */
+:root {
+  color-scheme: dark;
+  /* Catppuccin Mocha */
+  --crust:#11111b; --mantle:#181825; --base:#1e1e2e;
+  --surface0:#313244; --surface1:#45475a; --surface2:#585b70;
+  --overlay0:#6c7086; --overlay1:#7f849c; --overlay2:#9399b2;
+  --subtext0:#a6adc8; --subtext1:#bac2de; --text:#cdd6f4;
+  --red:#f38ba8; --maroon:#eba0ac; --peach:#fab387; --yellow:#f9e2af;
+  --green:#a6e3a1; --teal:#94e2d5; --sapphire:#74c7ec; --blue:#89b4fa;
+  --lavender:#b4befe; --mauve:#cba6f7;
+  --on-accent:#11111b;
+  --scrim:rgba(17,17,27,.66);
+  --shadow-1:none;
+  --shadow-pop:0 16px 40px rgba(0,0,0,.55);
+  --nav-on:var(--surface0);
+  --field:var(--mantle);
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 24 24' fill='none' stroke='%239399b2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 
-  /* --- header ------------------------------------------------------- */
-  header {
-    display:flex; align-items:center; justify-content:space-between; gap:14px;
-    flex-wrap:wrap; padding:14px 24px;
-    border-bottom:1px solid var(--border);
-    background:color-mix(in srgb,var(--panel) 82%,transparent);
-    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
-    position:sticky; top:0; z-index:5;
-  }
-  .brand { display:flex; align-items:center; gap:12px; }
-  .brand .dot {
-    width:26px; height:26px; border-radius:8px; flex:none;
-    background:radial-gradient(circle at 50% 62%, var(--accent), var(--accent2));
-    box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent),
-               0 4px 14px -4px var(--accent);
-    position:relative;
-  }
-  .brand .dot::after {           /* the stem/leaf */
-    content:""; position:absolute; top:3px; left:50%; width:3px; height:7px;
-    border-radius:2px; background:var(--leaf); transform:translateX(-50%) rotate(12deg);
-  }
-  .brand h1 {
-    font-size:17px; font-weight:750; letter-spacing:.14em; margin:0; line-height:1;
-  }
-  .brand .sub { color:var(--faint); font-size:10.5px; letter-spacing:.14em;
-    text-transform:uppercase; display:block; margin-top:3px; }
-  .brand .wrap { display:flex; flex-direction:column; }
-  .head-right { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
-  .eng { font-size:12px; color:var(--dim); }
-  .eng b { color:var(--text); font-weight:600; }
-  .pill {
-    font-size:11px; font-weight:600; letter-spacing:.03em; padding:5px 11px;
-    border-radius:999px; border:1px solid var(--border2); color:var(--dim);
-    display:inline-flex; align-items:center; gap:6px; white-space:nowrap;
-    background:var(--panel);
-  }
-  .pill .led { width:7px; height:7px; border-radius:50%; background:var(--faint);
-    transition:background .2s; }
-  .pill.live { color:var(--good); border-color:color-mix(in srgb,var(--good) 45%,var(--border)); }
-  .pill.live .led { background:var(--good); box-shadow:0 0 8px var(--good); }
-  .pill.down { color:var(--high); border-color:color-mix(in srgb,var(--high) 45%,var(--border)); }
-  .pill.down .led { background:var(--high); box-shadow:0 0 8px var(--high); }
-  .pill.lock.open { color:var(--good); border-color:color-mix(in srgb,var(--good) 45%,var(--border)); }
-  .pill.lock.open .led { background:var(--good); box-shadow:0 0 8px var(--good); }
-  button.refresh {
-    font:inherit; font-size:12px; font-weight:600; color:var(--dim); cursor:pointer;
-    background:var(--panel2); border:1px solid var(--border2); border-radius:8px;
-    padding:6px 12px; transition:all .15s;
-  }
-  button.refresh:hover { color:var(--text); border-color:var(--faint);
-    background:var(--raise); }
-  .theme-toggle { min-width:34px; text-align:center; padding:6px 10px; font-size:14px; }
+  /* roles: what each surface and color is for */
+  --bg:var(--mantle);
+  --bg-side:var(--crust);
+  --panel:var(--base);
+  --panel-2:color-mix(in srgb, var(--base) 55%, var(--mantle));
+  --line:var(--surface0);
+  --line-2:var(--surface1);
+  --hover:color-mix(in srgb, var(--surface0) 55%, transparent);
+  --fg:var(--text); --fg-2:var(--subtext0); --fg-3:var(--overlay1); --fg-4:var(--overlay0);
+  --accent:var(--blue);
+  --ok:var(--green); --warn:var(--peach); --danger:var(--red);
+  --brand:var(--red);
 
-  /* --- the unlock bar ----------------------------------------------- */
-  .tokenbar {
-    display:none; align-items:center; gap:10px; flex-wrap:wrap;
-    padding:12px 24px; border-bottom:1px solid var(--border);
-    background:color-mix(in srgb,var(--accent) 6%,var(--panel));
-    font-size:12.5px; color:var(--dim);
-  }
-  .tokenbar.show { display:flex; }
-  .tokenbar label { display:flex; align-items:center; gap:8px; }
-  .tokenbar input {
-    font:inherit; font-family:var(--mono); font-size:12.5px; color:var(--text);
-    background:var(--bg); border:1px solid var(--border2); border-radius:8px;
-    padding:7px 10px; min-width:260px;
-  }
-  .tokenbar input:focus { outline:none; border-color:var(--accent);
-    box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent); }
-  .tokenbar button {
-    font:inherit; font-size:12px; font-weight:600; cursor:pointer; border-radius:8px;
-    padding:7px 13px; border:1px solid var(--border2); background:var(--panel2);
-    color:var(--text);
-  }
-  .tokenbar button:hover { background:var(--raise); }
-  .tokenbar button.primary { background:var(--accent); border-color:var(--accent);
-    color:var(--bg); }
-  .tokenbar button.primary:hover { filter:brightness(1.07); }
-  .tokenbar .msg { color:var(--high); font-weight:600; }
-  .tokenbar .hint { color:var(--faint); }
-  .tokenbar code { font-family:var(--mono); color:var(--accent); }
+  --sans:"Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+         "Helvetica Neue", Arial, sans-serif;
+  --mono:ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo,
+         Consolas, "Liberation Mono", monospace;
+  --r-sm:4px; --r:6px; --r-lg:8px;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  /* Catppuccin Latte */
+  --crust:#dce0e8; --mantle:#e6e9ef; --base:#eff1f5;
+  --surface0:#ccd0da; --surface1:#bcc0cc; --surface2:#acb0be;
+  --overlay0:#9ca0b0; --overlay1:#8c8fa1; --overlay2:#7c7f93;
+  --subtext0:#6c6f85; --subtext1:#5c5f77; --text:#4c4f69;
+  --red:#d20f39; --maroon:#e64553; --peach:#fe640b; --yellow:#df8e1d;
+  --green:#40a02b; --teal:#179299; --sapphire:#209fb5; --blue:#1e66f5;
+  --lavender:#7287fd; --mauve:#8839ef;
+  --on-accent:#eff1f5;
+  --scrim:rgba(76,79,105,.42);
+  --shadow-1:0 1px 2px rgba(76,79,105,.07);
+  --shadow-pop:0 16px 40px rgba(76,79,105,.26);
+  --nav-on:var(--base);
+  --field:var(--base);
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 24 24' fill='none' stroke='%237c7f93' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+}
 
-  /* --- buttons ------------------------------------------------------ */
-  button.btn {
-    font:inherit; font-size:11.5px; font-weight:650; cursor:pointer;
-    border-radius:7px; padding:5px 12px; border:1px solid var(--border2);
-    background:var(--panel2); color:var(--text); transition:all .15s;
-  }
-  button.btn:hover { background:var(--raise); }
-  button.btn.start { border-color:color-mix(in srgb,var(--good) 50%,var(--border));
-    color:var(--good); }
-  button.btn.start:hover { background:color-mix(in srgb,var(--good) 16%,transparent); }
-  button.btn.stop { border-color:color-mix(in srgb,var(--high) 50%,var(--border));
-    color:var(--high); }
-  button.btn.stop:hover { background:color-mix(in srgb,var(--high) 16%,transparent); }
-  button.btn:disabled { color:var(--faint); cursor:not-allowed;
-    border-color:var(--border); background:transparent; }
+/* --- base ---------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; }
+body {
+  display: flex; min-height: 100vh;
+  background: var(--bg); color: var(--fg);
+  font: 400 13px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+* { scrollbar-width: thin; scrollbar-color: var(--surface1) transparent; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-weight: 600; }
+code {
+  padding: 1px 5px; border-radius: var(--r-sm); background: var(--surface0);
+  font: 12px var(--mono); color: var(--fg);
+}
+.mono { font-family: var(--mono); font-size: 12px; }
+.strong { font-weight: 600; color: var(--fg); }
+.dim { color: var(--fg-3); }
+.err-text { color: var(--danger); }
+.spacer { flex: 1; }
+.ic {
+  width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+}
+::selection { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  /* --- toasts ------------------------------------------------------- */
-  #toasts {
-    position:fixed; right:18px; bottom:18px; z-index:20; display:flex;
-    flex-direction:column; gap:8px; max-width:380px;
-  }
-  .toast {
-    padding:11px 15px; border-radius:11px; font-size:13px; color:var(--text);
-    background:var(--panel); border:1px solid var(--border2);
-    box-shadow:var(--shadow-lg); animation:toastin .16s ease-out;
-  }
-  .toast.ok { border-color:color-mix(in srgb,var(--good) 55%,var(--border)); }
-  .toast.err { border-color:color-mix(in srgb,var(--high) 55%,var(--border));
-    color:var(--high); }
-  .toast.pending { color:var(--dim); }
-  @keyframes toastin { from { opacity:0; transform:translateY(8px); } }
+/* --- sidebar ------------------------------------------------------------- */
+.sidebar {
+  width: 236px; flex: none; display: flex; flex-direction: column;
+  position: sticky; top: 0; height: 100vh; z-index: 20;
+  background: var(--bg-side); border-right: 1px solid var(--line);
+}
+.sb-brand { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 18px; flex: none; }
+.sb-logo { width: 22px; height: 22px; flex: none; }
+.sb-word { font-size: 13px; font-weight: 700; letter-spacing: .08em; color: var(--fg); }
+.sb-ctx {
+  margin: 0 12px 6px; padding: 10px 12px; flex: none;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+.sb-ctx-k { font-size: 11px; font-weight: 500; color: var(--fg-3); }
+#eng .ctx-name {
+  display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--fg);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#eng .ctx-name.dim { color: var(--fg-3); font-weight: 500; }
+#eng .ctx-meta { display: flex; align-items: center; gap: 7px; margin-top: 3px; font-size: 12px; color: var(--fg-2); }
+.sb-nav { flex: 1; overflow-y: auto; padding: 6px 10px 14px; }
+.nav-group {
+  padding: 16px 10px 6px; font-size: 11px; font-weight: 600;
+  letter-spacing: .05em; text-transform: uppercase; color: var(--fg-4);
+}
+.nav-item {
+  display: flex; align-items: center; gap: 10px; height: 32px; margin: 1px 0; padding: 0 10px;
+  border-radius: var(--r); color: var(--fg-2); font-size: 13px; font-weight: 500; text-decoration: none;
+}
+.nav-item .ic { color: var(--fg-3); }
+.nav-item:hover { background: var(--hover); color: var(--fg); text-decoration: none; }
+.nav-item.on { background: var(--nav-on); color: var(--fg); box-shadow: var(--shadow-1); }
+.nav-item.on .ic { color: var(--accent); }
+.nav-count {
+  margin-left: auto; font-size: 11.5px; font-weight: 500; color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.nav-count.alert { color: var(--danger); font-weight: 600; }
+.nav-count:empty { display: none; }
+.sb-foot {
+  flex: none; display: flex; justify-content: space-between; gap: 8px;
+  padding: 11px 18px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--fg-3);
+}
+.sb-foot .mono { font-size: 11.5px; color: var(--fg-2); }
 
-  /* --- layout ------------------------------------------------------- */
-  main { max-width:1160px; margin:0 auto; padding:26px 24px 64px; }
-  .banner {
-    display:none; margin:0 0 20px; padding:12px 16px; border-radius:11px;
-    background:color-mix(in srgb,var(--high) 14%,var(--panel));
-    border:1px solid color-mix(in srgb,var(--high) 45%,var(--border));
-    color:var(--high); font-size:13px; font-weight:500;
-  }
-  .banner.show { display:block; }
-  .cards {
-    display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
-    gap:16px; margin-bottom:30px;
-  }
-  .card {
-    background:var(--panel); border:1px solid var(--border); border-radius:14px;
-    padding:16px 18px; position:relative; overflow:hidden; box-shadow:var(--shadow);
-    transition:transform .15s, box-shadow .15s, border-color .15s;
-  }
-  .card:hover { transform:translateY(-2px); box-shadow:var(--shadow-lg);
-    border-color:var(--border2); }
-  .card::before {
-    content:""; position:absolute; inset:0 0 auto 0; height:3px;
-    background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 10%,transparent));
-  }
-  .card .k { font-size:10.5px; color:var(--faint); text-transform:uppercase;
-    letter-spacing:.09em; margin-bottom:8px; font-weight:600; }
-  .card .v { font-size:22px; font-weight:700; letter-spacing:-.01em; }
-  .card .v.small { font-size:15px; font-weight:650; }
-  .card .sub2 { font-size:12px; color:var(--dim); margin-top:6px;
-    font-family:var(--mono); word-break:break-word; }
+/* --- top bar ------------------------------------------------------------- */
+.app { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  position: sticky; top: 0; z-index: 10; flex: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  height: 56px; padding: 0 32px; background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--fg-3); }
+.crumbs .ic { width: 14px; height: 14px; color: var(--fg-4); }
+#crumb-eng { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+#page-title { color: var(--fg); font-weight: 600; white-space: nowrap; }
+.top-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.top-sep { width: 1px; height: 20px; background: var(--line); margin: 0 2px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 6px;
+  font-size: 12.5px; font-weight: 500; color: var(--fg-2); white-space: nowrap;
+}
+.pill .led { width: 7px; height: 7px; border-radius: 50%; background: var(--fg-4); }
+.pill.live .led { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
+.pill.down { color: var(--danger); }
+.pill.down .led { background: var(--danger); }
+.pill.lock .ic { width: 14px; height: 14px; color: var(--fg-3); }
+.pill.lock .i-unlock { display: none; }
+.pill.lock.open { color: var(--fg); }
+.pill.lock.open .i-lock { display: none; }
+.pill.lock.open .i-unlock { display: inline; color: var(--ok); }
+.icon-btn {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border: 1px solid var(--line); border-radius: var(--r); background: transparent;
+  color: var(--fg-2); cursor: pointer; transition: background-color .12s, color .12s;
+}
+.icon-btn:hover { background: var(--hover); color: var(--fg); }
+#theme-toggle .i-moon { display: none; }
+:root[data-theme="light"] #theme-toggle .i-sun { display: none; }
+:root[data-theme="light"] #theme-toggle .i-moon { display: inline; }
 
-  .block { margin-bottom:32px; }
-  .block h2 {
-    font-size:12px; font-weight:750; letter-spacing:.1em; text-transform:uppercase;
-    color:var(--text); margin:0 0 14px; padding-bottom:9px;
-    border-bottom:1px solid var(--border); display:flex; gap:10px; align-items:center;
-  }
-  .block h2::before {
-    content:""; width:4px; height:14px; border-radius:3px; flex:none;
-    background:linear-gradient(var(--accent),var(--accent2));
-  }
-  .block h2 .count { color:var(--faint); font-weight:600; letter-spacing:0;
-    text-transform:none; font-size:12px; }
-  .two-col { display:grid; grid-template-columns:1fr 1fr; gap:30px; }
-  @media (max-width:820px){ .two-col { grid-template-columns:1fr; } }
-  .muted { color:var(--faint); font-size:13px; padding:6px 2px; font-style:italic; }
+/* --- page ---------------------------------------------------------------- */
+.app > main { flex: 1; width: 100%; max-width: 1360px; margin: 0 auto; padding: 28px 32px 40px; }
+.view { display: none; }
+.view.active { display: block; }
+.view > * + * { margin-top: 16px; }
+.view > .page-head + * { margin-top: 0; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.page-head h1 { font-size: 20px; line-height: 28px; letter-spacing: -.012em; }
+.page-head p { margin-top: 2px; color: var(--fg-2); }
+.page-actions { display: flex; align-items: center; gap: 10px; flex: none; }
+.foot { padding: 0 32px 24px; text-align: center; font-size: 11.5px; color: var(--fg-4); }
 
-  /* --- tables ------------------------------------------------------- */
-  #aps, #stations, #modules, .cap-group { overflow-x:auto; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  th { text-align:left; font-weight:650; color:var(--faint); font-size:10.5px;
-    text-transform:uppercase; letter-spacing:.06em; padding:4px 12px 8px 0; }
-  td { padding:8px 12px 8px 0; border-top:1px solid var(--border);
-    vertical-align:top; }
-  tbody tr:hover td { background:color-mix(in srgb,var(--text) 4%,transparent); }
-  td.mono, .mono { font-family:var(--mono); }
+.grid { display: grid; gap: 16px; }
+.grid.kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid.split { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
 
-  /* --- badges ------------------------------------------------------- */
-  .tag {
-    font-size:10px; font-weight:700; letter-spacing:.04em; padding:2px 8px;
-    border-radius:999px; text-transform:uppercase; display:inline-block;
-    border:1px solid transparent;
-  }
-  .tag.red { background:color-mix(in srgb,var(--high) 16%,transparent); color:var(--high);
-    border-color:color-mix(in srgb,var(--high) 30%,transparent); }
-  .tag.blue { background:color-mix(in srgb,var(--info) 16%,transparent); color:var(--info);
-    border-color:color-mix(in srgb,var(--info) 30%,transparent); }
-  .tag.both { background:color-mix(in srgb,var(--leaf) 16%,transparent); color:var(--good);
-    border-color:color-mix(in srgb,var(--leaf) 30%,transparent); }
-  .tag.on { background:color-mix(in srgb,var(--good) 18%,transparent); color:var(--good);
-    border-color:color-mix(in srgb,var(--good) 34%,transparent); }
-  .tag.off { background:color-mix(in srgb,var(--faint) 16%,transparent); color:var(--faint);
-    border-color:color-mix(in srgb,var(--faint) 26%,transparent); }
-  .tag.tx { background:color-mix(in srgb,var(--medium) 18%,transparent); color:var(--medium);
-    border-color:color-mix(in srgb,var(--medium) 32%,transparent); }
-  .sev {
-    font-size:10px; font-weight:700; letter-spacing:.05em; padding:2px 9px;
-    border-radius:999px; text-transform:uppercase; white-space:nowrap;
-  }
-  .sev.high { background:color-mix(in srgb,var(--high) 18%,transparent); color:var(--high); }
-  .sev.medium { background:color-mix(in srgb,var(--medium) 18%,transparent); color:var(--medium); }
-  .sev.low, .sev.info { background:color-mix(in srgb,var(--low) 18%,transparent); color:var(--low); }
+/* --- panels -------------------------------------------------------------- */
+.panel {
+  min-width: 0; overflow: hidden;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 48px; padding: 12px 16px; border-bottom: 1px solid var(--line);
+}
+.panel-title { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; color: var(--fg); }
+.panel-title .ic { color: var(--fg-3); }
+.panel-desc { margin-top: 2px; font-size: 12.5px; color: var(--fg-3); }
+.panel-note { display: inline-block; font-size: 12px; color: var(--fg-3); white-space: nowrap; }
+.panel-actions { display: flex; align-items: center; gap: 12px; flex: none; }
+.panel-link { font-size: 12.5px; font-weight: 500; }
+.panel-body { padding: 16px; }
+.panel-body.flush { padding: 0; overflow-x: auto; }
+.panel-foot {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 16px; border-top: 1px solid var(--line); background: var(--panel-2);
+}
+.count {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 18px; min-width: 18px; padding: 0 6px; border-radius: 9px;
+  background: var(--surface0); color: var(--fg-2);
+  font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.count:empty { display: none; }
+.set-pane > * + * { margin-top: 16px; }
 
-  /* --- threats ------------------------------------------------------ */
-  .threat {
-    display:flex; gap:13px; align-items:flex-start; padding:12px 15px;
-    background:var(--panel); border:1px solid var(--border);
-    border-left:3px solid var(--faint); border-radius:11px; margin-bottom:10px;
-    box-shadow:var(--shadow);
-  }
-  .threat.high { border-left-color:var(--high);
-    background:linear-gradient(90deg,color-mix(in srgb,var(--high) 8%,var(--panel)),var(--panel) 60%); }
-  .threat.medium { border-left-color:var(--medium); }
-  .threat .who { font-family:var(--mono); font-weight:650; }
-  .threat .detail { color:var(--dim); font-size:12.5px; margin-top:3px; }
+/* --- KPI tiles ------------------------------------------------------------ */
+.kpi {
+  min-width: 0; padding: 14px 16px 13px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+.kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--fg-2); }
+.kpi-top .ic { color: var(--fg-3); }
+.kpi-val {
+  margin-top: 6px; font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -.02em;
+  color: var(--fg); font-variant-numeric: tabular-nums;
+}
+.kpi-sub { margin-top: 2px; font-size: 12px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi.alert .kpi-val, .kpi.alert .kpi-top .ic { color: var(--danger); }
+.kpi.warn .kpi-val { color: var(--warn); }
 
-  .cap-group { margin-bottom:16px; }
-  .cap-group h3 { font-size:12px; color:var(--dim); margin:0 0 7px; font-weight:650;
-    text-transform:uppercase; letter-spacing:.05em; }
-  .dim { color:var(--dim); }
+/* --- key / value rows and status ------------------------------------------ */
+.kv-row {
+  display: grid; grid-template-columns: minmax(110px, 190px) minmax(0, 1fr); gap: 16px;
+  align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line);
+}
+.kv-row:last-child { border-bottom: 0; }
+.kv-k { color: var(--fg-2); }
+.kv-v { min-width: 0; color: var(--fg); overflow-wrap: anywhere; }
+.stat { display: inline-flex; align-items: center; gap: 8px; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--fg-4); }
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+.dot.bad { background: var(--danger); }
 
-  /* --- scope editor ------------------------------------------------- */
-  .scope-cell { display:flex; flex-wrap:wrap; gap:6px; }
-  .chip {
-    display:inline-flex; align-items:center; gap:3px; font-family:var(--mono);
-    font-size:12px; background:var(--panel2); border:1px solid var(--border2);
-    border-radius:999px; padding:3px 4px 3px 10px;
-  }
-  .chip.allow { border-color:color-mix(in srgb,var(--good) 42%,var(--border)); }
-  .chip.deny { border-color:color-mix(in srgb,var(--high) 42%,var(--border)); }
-  .chip-x {
-    font:inherit; font-size:15px; line-height:1; cursor:pointer; color:var(--faint);
-    background:transparent; border:none; padding:0 5px; border-radius:999px;
-  }
-  .chip-x:hover { color:var(--high); background:color-mix(in srgb,var(--high) 16%,transparent); }
-  .chip-x:disabled { color:var(--faint); cursor:not-allowed; background:transparent; }
-  .scope-add {
-    display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:16px;
-    padding-top:15px; border-top:1px solid var(--border);
-  }
-  .scope-add select, .scope-add input, .campaign-run select, .campaign-run input {
-    font:inherit; font-size:12.5px; color:var(--text); background:var(--bg);
-    border:1px solid var(--border2); border-radius:8px; padding:7px 10px;
-  }
-  .scope-add input { font-family:var(--mono); min-width:200px; flex:1; }
-  .scope-add select:focus, .scope-add input:focus,
-  .campaign-run select:focus, .campaign-run input:focus {
-    outline:none; border-color:var(--accent);
-    box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent);
-  }
-  .scope-add :disabled, .campaign-run :disabled { color:var(--faint); cursor:not-allowed; }
-  .scope-add .hint, .campaign-run .hint { color:var(--faint); font-size:12px; }
-  .scope-note { margin-top:13px; font-size:12.5px; color:var(--medium); font-weight:500; }
+/* --- tables -------------------------------------------------------------- */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th {
+  padding: 8px 12px; text-align: left; white-space: nowrap;
+  font-size: 12px; font-weight: 500; color: var(--fg-3);
+  background: var(--panel-2); border-bottom: 1px solid var(--line);
+}
+tbody td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; color: var(--fg); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover td { background: color-mix(in srgb, var(--surface0) 26%, transparent); }
+th:first-child, td:first-child { padding-left: 16px; }
+th:last-child, td:last-child { padding-right: 16px; }
+td.dim { color: var(--fg-3); }
+td .sev { margin-left: 6px; }
+#modules td:last-child, #modules th:last-child { text-align: right; }
+.sub { margin-top: 1px; font-size: 11.5px; color: var(--fg-3); }
 
-  /* --- campaigns ---------------------------------------------------- */
-  .campaign-run { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  .campaign-run input { font-family:var(--mono); width:190px; }
+/* --- badges --------------------------------------------------------------- */
+.tag, .sev {
+  --c: var(--fg-3);
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px;
+  border-radius: var(--r-sm); vertical-align: middle; white-space: nowrap;
+  font-size: 11.5px; font-weight: 500; line-height: 1; text-transform: capitalize;
+  color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent);
+}
+.tag + .tag { margin-left: 4px; }
+.tag.red { --c: var(--red); }
+.tag.blue { --c: var(--blue); }
+.tag.both { --c: var(--mauve); }
+.tag.tx { --c: var(--peach); }
+.tag.on { --c: var(--green); }
+.tag.off { --c: var(--fg-3); }
+.tag.role { --c: var(--fg-2); }
+.tag.on::before, .tag.off::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.sev.high { --c: var(--red); }
+.sev.medium { --c: var(--peach); }
+.sev.low, .sev.info { --c: var(--overlay2); }
 
-  /* --- portal page editor + preview --------------------------------- */
-  .portal-form label { display:block; font-size:10.5px; color:var(--faint);
-    text-transform:uppercase; letter-spacing:.07em; margin-bottom:14px; font-weight:600; }
-  .portal-form input, .portal-form textarea {
-    display:block; width:100%; box-sizing:border-box; margin-top:6px;
-    font:inherit; font-size:13px; color:var(--text); background:var(--bg);
-    border:1px solid var(--border2); border-radius:9px; padding:9px 11px;
-  }
-  .portal-form textarea { resize:vertical; min-height:64px; font-family:var(--sans); }
-  .portal-form input:focus, .portal-form textarea:focus {
-    outline:none; border-color:var(--accent);
-    box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent);
-  }
-  .portal-form :disabled { color:var(--faint); cursor:not-allowed; }
-  .portal-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  .portal-actions .hint { color:var(--faint); font-size:12px; }
-  .portal-note { margin-top:11px; font-size:12.5px; color:var(--medium); font-weight:500; }
-  .preview-label { font-size:10.5px; color:var(--faint); text-transform:uppercase;
-    letter-spacing:.07em; margin-bottom:10px; font-weight:600; }
-  /* the preview resembles the captive sign-in page a landed client is served */
-  .signin-card {
-    background:#fff; color:#1a1a1a; border-radius:16px; padding:24px 22px;
-    box-shadow:0 18px 50px -18px rgba(0,0,0,.55); max-width:330px;
-    border:1px solid rgba(0,0,0,.06);
-  }
-  .signin-card h3 { font-size:19px; margin:0 0 6px; font-weight:700; word-break:break-word; }
-  .signin-card p { margin:0 0 18px; font-size:13.5px; color:#666; word-break:break-word; }
-  .signin-card label { display:block; font-size:12px; color:#333; margin-bottom:13px;
-    font-weight:500; }
-  .signin-card input { width:100%; box-sizing:border-box; margin-top:5px;
-    padding:10px 11px; border:1px solid #d0d0d7; border-radius:9px; font-size:14px;
-    background:#fafafa; color:#1a1a1a; }
-  .signin-btn { width:100%; padding:11px; border:0; border-radius:9px;
-    background:#d20f39; color:#fff; font-size:14px; font-weight:600; cursor:default; }
+/* --- scope chips ---------------------------------------------------------- */
+.scope-cell, .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 3px 0 8px;
+  border: 1px solid var(--line-2); border-radius: 5px; background: var(--field);
+  font: 12px var(--mono); color: var(--fg);
+}
+.chip.plain { padding-right: 8px; }
+.chip.allow { border-color: color-mix(in srgb, var(--ok) 45%, var(--line-2)); }
+.chip.deny { border-color: color-mix(in srgb, var(--danger) 45%, var(--line-2)); }
+.chip-x {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg-3);
+  font: 14px/1 var(--sans); cursor: pointer;
+}
+.chip-x:hover:not(:disabled) { background: var(--hover); color: var(--danger); }
+.chip-x:disabled { opacity: .4; cursor: not-allowed; }
 
-  /* --- report ------------------------------------------------------- */
-  .report-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  .report-actions .hint, .ap-export .hint, .report-deliver .hint {
-    color:var(--faint); font-size:12px; }
-  .ap-export { margin-top:14px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  .report-pre {
-    margin:18px 0 0; padding:18px 20px; max-height:470px; overflow:auto;
-    background:var(--bg); border:1px solid var(--border2); border-radius:12px;
-    font-family:var(--mono); font-size:12.5px; line-height:1.55; color:var(--text);
-    white-space:pre-wrap; word-break:break-word;
-  }
-  .report-deliver { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:15px; }
-  .report-deliver input {
-    font:inherit; font-size:12.5px; font-family:var(--mono); color:var(--text);
-    background:var(--bg); border:1px solid var(--border2); border-radius:8px;
-    padding:7px 10px; min-width:240px; flex:1;
-  }
-  .report-deliver input:focus { outline:none; border-color:var(--accent);
-    box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent); }
-  .report-deliver :disabled { color:var(--faint); cursor:not-allowed; }
+/* --- buttons -------------------------------------------------------------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 30px; padding: 0 12px; white-space: nowrap; cursor: pointer;
+  border: 1px solid var(--line-2); border-radius: var(--r);
+  background: var(--panel); color: var(--fg); box-shadow: var(--shadow-1);
+  font: 500 12.5px/1 var(--sans);
+  transition: background-color .12s, border-color .12s, color .12s;
+}
+.btn:hover:not(:disabled) { background: var(--surface0); }
+.btn:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
+.btn .ic { width: 14px; height: 14px; }
+.btn.sm, td .btn { height: 26px; padding: 0 10px; font-size: 12px; }
+.btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+.btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 86%, var(--text)); }
+.btn.danger, .btn.stop { color: var(--danger); }
+.btn.danger:hover:not(:disabled), .btn.stop:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 11%, var(--panel));
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line-2));
+}
 
-  /* --- footer ------------------------------------------------------- */
-  footer {
-    max-width:1160px; margin:0 auto; padding:0 24px 34px; color:var(--faint);
-    font-size:11.5px; display:flex; justify-content:space-between; gap:12px;
-    flex-wrap:wrap;
-  }
-  footer .mono { color:var(--dim); }
+/* --- form fields ---------------------------------------------------------- */
+input, select, textarea {
+  font: 13px/1.4 var(--sans); color: var(--fg);
+  background: var(--field); border: 1px solid var(--line-2); border-radius: var(--r);
+  outline: none; transition: border-color .12s, box-shadow .12s;
+}
+input, select { height: 32px; padding: 0 10px; }
+input[type="number"] { font-variant-numeric: tabular-nums; }
+select {
+  -webkit-appearance: none; appearance: none; padding-right: 30px; cursor: pointer;
+  background-image: var(--chev); background-repeat: no-repeat;
+  background-position: right 8px center; background-size: 16px;
+}
+textarea { display: block; width: 100%; min-height: 88px; padding: 8px 10px; resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--fg-4); }
+input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--surface2); }
+input:focus, select:focus, textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-allowed; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field > span { font-size: 12.5px; font-weight: 500; color: var(--fg-2); }
+.field input, .field select { width: 100%; }
+.form-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.form-row .grow { flex: 1 1 300px; }
+.form-row .w-180 { flex: 0 0 180px; }
+.field-actions { display: flex; gap: 8px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.form-grid .span-2 { grid-column: span 2; }
+.hint { display: inline-block; font-size: 12.5px; color: var(--fg-3); }
+p.hint { display: block; }
+* + p.hint { margin-top: 12px; }
+.hint::first-letter, .muted::first-letter, .msg::first-letter,
+.toast-msg::first-letter, .panel-note::first-letter { text-transform: uppercase; }
+.role-ctl { display: flex; align-items: center; gap: 8px; }
+.role-ctl select { height: 28px; min-width: 132px; }
+.scope-add select { width: auto; }
+#scope-value { flex: 1 1 240px; font-family: var(--mono); font-size: 12.5px; }
 
-  /* ===== app shell: left sidebar + tabbed views ====================== */
-  body { display:flex; align-items:stretch; min-height:100vh; }
-  .sidebar {
-    width:216px; flex:none; display:flex; flex-direction:column;
-    background:var(--panel); border-right:1px solid var(--border);
-    position:sticky; top:0; height:100vh; overflow-y:auto; z-index:6;
-  }
-  .sidebar .brand { padding:18px 16px 14px; }
-  .sidebar .brand h1 { font-size:16px; letter-spacing:.06em; }
-  .sidebar nav { display:flex; flex-direction:column; gap:2px; padding:8px 12px; flex:1; }
-  .nav-item {
-    display:block; padding:9px 13px; border-radius:9px; color:var(--dim);
-    text-decoration:none; font-size:13.5px; font-weight:550; position:relative;
-    border:1px solid transparent; transition:background .12s, color .12s;
-  }
-  .nav-item:hover { background:var(--panel2); color:var(--text); text-decoration:none; }
-  .nav-item.on {
-    background:color-mix(in srgb,var(--accent) 14%,transparent); color:var(--text);
-    border-color:color-mix(in srgb,var(--accent) 30%,var(--border)); font-weight:650;
-  }
-  .nav-item.on::before {
-    content:""; position:absolute; left:-12px; top:50%; transform:translateY(-50%);
-    width:3px; height:18px; border-radius:0 2px 2px 0; background:var(--accent);
-  }
-  .sidebar-foot {
-    padding:12px 18px; border-top:1px solid var(--border);
-    font-size:11px; line-height:1.8; color:var(--faint);
-  }
-  .app { flex:1; min-width:0; display:flex; flex-direction:column; }
-  /* fill the content area (an auto margin on a flex item would shrink it to fit) */
-  .app > main { width:100%; max-width:1320px; margin:0 auto; padding:24px 32px 64px; }
-  .topbar .page-title { font-size:15px; font-weight:750; letter-spacing:.02em; }
-  .view { display:none; }
-  .view.active { display:block; }
-  @media (max-width:860px) {
-    body { flex-direction:column; }
-    .sidebar { width:auto; height:auto; position:static; border-right:0;
-      border-bottom:1px solid var(--border); }
-    .sidebar .brand { padding:14px 18px 8px; }
-    .sidebar nav { flex-direction:row; flex-wrap:wrap; padding:4px 12px 10px; }
-    .nav-item { padding:7px 11px; }
-    .nav-item.on::before { display:none; }
-    .sidebar-foot { display:none; }
-  }
+/* segmented control (theme) */
+.seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--field); }
+.seg button {
+  height: 28px; padding: 0 16px; border: 0; border-radius: 5px; cursor: pointer;
+  background: transparent; color: var(--fg-2); font: 500 12.5px var(--sans);
+}
+.seg button:hover { color: var(--fg); }
+.seg button.on { background: var(--panel); color: var(--fg); box-shadow: 0 0 0 1px var(--line-2), 0 1px 2px rgba(0,0,0,.16); }
+
+/* settings section tabs */
+.tabs { display: flex; gap: 2px; margin-bottom: 20px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tab {
+  position: relative; display: inline-flex; align-items: center; height: 38px; padding: 0 12px;
+  color: var(--fg-2); font-size: 13px; font-weight: 500; white-space: nowrap; text-decoration: none;
+}
+.tab:hover { color: var(--fg); text-decoration: none; }
+.tab.on { color: var(--fg); }
+.tab.on::after {
+  content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px;
+  border-radius: 2px 2px 0 0; background: var(--accent);
+}
+.set-pane { display: none; }
+.set-pane.on { display: block; }
+.set-stack > * + * { margin-top: 16px; }
+
+/* --- dashboard lists ----------------------------------------------------- */
+.threat { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.threat:last-child { border-bottom: 0; }
+.threat.high { box-shadow: inset 3px 0 0 var(--danger); }
+.threat.medium { box-shadow: inset 3px 0 0 var(--warn); }
+.threat .sev { margin-top: 1px; }
+.threat-body { flex: 1; min-width: 0; }
+.threat-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.threat .who { font-weight: 600; color: var(--fg); }
+.threat .kind { font: 11.5px var(--mono); color: var(--fg-3); }
+.threat .detail { margin-top: 3px; font-size: 12.5px; color: var(--fg-2); }
+.mod-row { display: flex; align-items: center; gap: 10px; padding: 9px 16px; border-bottom: 1px solid var(--line); }
+.mod-row:last-child { border-bottom: 0; }
+.mod-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 12.5px var(--mono); color: var(--fg); }
+.mod-state { width: 60px; text-align: right; font-size: 12px; color: var(--fg-3); }
+.more { padding: 9px 16px; font-size: 12px; color: var(--fg-3); }
+.feed-row { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--line); }
+.feed-row:last-child { border-bottom: 0; }
+.feed-time { font: 11.5px/19px var(--mono); color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.feed-ev { font-weight: 500; color: var(--fg); }
+.feed-meta { margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11.5px var(--mono); color: var(--fg-3); }
+
+/* --- sub-sections inside a panel ------------------------------------------ */
+.cap-group + .cap-group, .sub-table { border-top: 1px solid var(--line); }
+.cap-group h3, .sub-head {
+  padding: 10px 16px; font-size: 12.5px; font-weight: 600; color: var(--fg-2);
+  border-bottom: 1px solid var(--line);
+}
+.muted { padding: 28px 16px; text-align: center; font-size: 13px; color: var(--fg-3); }
+.scope-note {
+  padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--fg);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+
+/* --- report, ruleset, terms ----------------------------------------------- */
+.report-pre {
+  margin: 0; max-height: 520px; overflow: auto; padding: 16px;
+  border-top: 1px solid var(--line); background: var(--field);
+  font: 12px/1.65 var(--mono); color: var(--fg); white-space: pre-wrap; word-break: break-word;
+}
+.report-pre.terms { max-height: 340px; border-top: 0; font-family: var(--sans); font-size: 13px; }
+.report-deliver { display: flex; gap: 8px; }
+.report-deliver input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12.5px; }
+details.ruleset { border-top: 1px solid var(--line); }
+details.ruleset summary { padding: 10px 16px; cursor: pointer; font-size: 12.5px; font-weight: 500; color: var(--fg-2); }
+details.ruleset summary:hover { color: var(--fg); }
+details.ruleset[open] summary { border-bottom: 1px solid var(--line); }
+details.ruleset .report-pre { border-top: 0; }
+
+/* --- portal editor and preview ------------------------------------------- */
+.portal-form { display: flex; flex-direction: column; gap: 16px; }
+.portal-note {
+  padding: 9px 12px; border-radius: var(--r); font-size: 12.5px; color: var(--fg);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line));
+}
+.portal-note:empty { display: none; }
+.pv-frame { overflow: hidden; border: 1px solid var(--line-2); border-radius: 10px; }
+.pv-bar { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+.pv-dots { display: flex; gap: 6px; }
+.pv-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--surface1); }
+.pv-url {
+  flex: 1; display: flex; align-items: center; height: 24px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 5px; background: var(--field);
+  font: 11.5px var(--mono); color: var(--fg-3);
+}
+/* the preview mirrors the page portal.py serves, so it keeps that page's own
+   (neutral, light) styling rather than the console theme */
+.pv-screen { display: grid; place-items: center; padding: 40px 20px; background: #f4f5f7; }
+.signin-card {
+  width: 100%; max-width: 340px; padding: 30px 28px; border-radius: 12px;
+  background: #fff; color: #1a1a1a; box-shadow: 0 2px 14px rgba(0,0,0,.08);
+  font-family: system-ui, sans-serif;
+}
+.signin-card h3 { margin: 0 0 6px; font-size: 21px; font-weight: 600; color: #1a1a1a; overflow-wrap: anywhere; }
+.signin-card p { margin: 0 0 20px; font-size: 14px; color: #555; overflow-wrap: anywhere; }
+.signin-card label { display: block; margin-bottom: 12px; font-size: 13px; color: #333; }
+.signin-card input, .signin-card input:disabled {
+  display: block; width: 100%; height: 38px; margin-top: 5px; padding: 0 10px;
+  border: 1px solid #ccc; border-radius: 8px; background: #fff; color: #1a1a1a;
+  opacity: 1; cursor: default; box-shadow: none;
+}
+.signin-btn {
+  width: 100%; height: 42px; margin-top: 6px; border: 0; border-radius: 8px;
+  background: #c0392b; color: #fff; font: 500 15px system-ui, sans-serif; cursor: default;
+}
+
+/* --- banner, toasts, modal ------------------------------------------------ */
+.banner {
+  display: none; align-items: center; gap: 10px; margin-bottom: 20px; padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line)); border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel)); font-size: 13px; color: var(--fg);
+}
+.banner.show { display: flex; }
+.banner::before { content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--danger); }
+#toasts {
+  position: fixed; right: 20px; bottom: 20px; z-index: 60;
+  display: flex; flex-direction: column; gap: 8px; width: 340px; max-width: calc(100vw - 40px);
+}
+.toast {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px;
+  border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--panel);
+  box-shadow: var(--shadow-pop); font-size: 13px; color: var(--fg); animation: toast-in .18s ease-out;
+}
+.toast::before { content: ""; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; flex: none; background: var(--accent); }
+.toast.ok::before { background: var(--ok); }
+.toast.err::before { background: var(--danger); }
+.toast.pending::before { background: var(--fg-4); }
+.toast-msg { display: block; min-width: 0; overflow-wrap: anywhere; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
+.tokenbar {
+  display: none; position: fixed; inset: 0; z-index: 50;
+  align-items: center; justify-content: center; padding: 20px; background: var(--scrim);
+}
+.tokenbar.show { display: flex; }
+.modal {
+  width: 460px; max-width: 100%; border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--panel); box-shadow: var(--shadow-pop);
+}
+.modal-head { padding: 18px 20px 0; }
+.modal-head h3 { font-size: 15px; }
+.modal-body { padding: 8px 20px 4px; }
+.modal-body > p:first-child { margin-bottom: 16px; color: var(--fg-2); }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 20px 18px; }
+.tokenbar .msg { min-height: 18px; margin-top: 8px; font-size: 12.5px; color: var(--danger); }
+.tokenbar .msg:empty { min-height: 0; margin: 0; }
+
+/* --- responsive ------------------------------------------------------------ */
+@media (max-width: 1180px) {
+  .grid.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid.split, .grid.cols-2 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  body { flex-direction: column; }
+  .sidebar { width: auto; height: auto; position: static; border-right: 0; border-bottom: 1px solid var(--line); }
+  .sb-brand { height: 50px; }
+  .sb-ctx, .sb-foot, .nav-group, .nav-count { display: none; }
+  .sb-nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 10px; overflow: visible; }
+  .nav-item { height: 30px; margin: 0; }
+  .topbar { padding: 0 16px; }
+  #crumb-eng, .crumbs .ic, .top-sep, #lock-text { display: none; }
+  .app > main { padding: 20px 16px 32px; }
+  .page-head { flex-direction: column; align-items: flex-start; }
+  .kv-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .form-grid .span-2 { grid-column: auto; }
+}
+@media (max-width: 520px) {
+  .grid.kpis { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .kpi-val { font-size: 22px; }
+}
 
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="9" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="1.5"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.5"/><rect x="3" y="15" width="7.5" height="6" rx="1.5"/></symbol>
+  <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7a5 5 0 1 0 5 5"/><path d="M12 12l6.3-6.3"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".75"/><path d="M9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.5h3M3 14.5h3M18 9.5h3M18 14.5h3"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4.5"/><path d="M5 4.5c4-2.5 7 2.5 13 0v9c-6 2.5-9-2.5-13 0"/></symbol>
+  <symbol id="i-browser" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 9h18M6.5 6.75h.01M9 6.75h.01"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4.5"/><path d="M11.2 12.3L20 3.5M16.5 7l2.5 2.5M14.5 9l2 2"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 17h3M11 17h9"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5v5h-5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.2A8 8 0 1 1 9.8 4a6.3 6.3 0 0 0 10.2 10.2z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 6.8-1.2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M12 8.5v4M12 15.8h.01"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="7" rx="1.5"/><rect x="3.5" y="13" width="17" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 15.9a5 5 0 0 1 6.8 0M12 19.5h.01"/></symbol>
+  <symbol id="i-device" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 20.5h15"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M16.5 3.5l4 4L8 20H4v-4zM14 6l4 4"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+</svg>
+
 <aside class="sidebar">
-  <div class="brand"><span class="dot"></span><div class="wrap"><h1>POMEGRANATE</h1>
-    <span class="sub">wi-fi security platform</span></div></div>
-  <nav id="nav">
-    <a class="nav-item" data-view="dashboard" href="#dashboard">Dashboard</a>
-    <a class="nav-item" data-view="recon" href="#recon">Recon</a>
-    <a class="nav-item" data-view="modules" href="#modules">Modules</a>
-    <a class="nav-item" data-view="captures" href="#captures">Captures</a>
-    <a class="nav-item" data-view="campaigns" href="#campaigns">Campaigns</a>
-    <a class="nav-item" data-view="portal" href="#portal">Portal</a>
-    <a class="nav-item" data-view="scope" href="#scope">Scope</a>
-    <a class="nav-item" data-view="report" href="#report">Report</a>
-    <a class="nav-item" data-view="settings" href="#settings">Settings</a>
-  </nav>
-  <div class="sidebar-foot">
-    core <span class="mono" id="ver">?</span><br>updated <span class="mono" id="updated">&mdash;</span>
+  <div class="sb-brand">
+    <svg class="sb-logo" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M9 5.4l1.2-2.7L12 4.8l1.8-2.1L15 5.4" fill="none" stroke="var(--brand)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="12" cy="14" r="8" fill="var(--brand)"/>
+    </svg>
+    <span class="sb-word">POMEGRANATE</span>
   </div>
+  <div class="sb-ctx">
+    <div class="sb-ctx-k">Engagement</div>
+    <div id="eng"><span class="ctx-name dim">Loading&hellip;</span></div>
+  </div>
+  <nav class="sb-nav" id="nav" aria-label="Primary">
+    <a class="nav-item" data-view="dashboard" href="#dashboard"><svg class="ic"><use href="#i-dashboard"/></svg>Dashboard<span class="nav-count" id="nav-count-dashboard"></span></a>
+    <div class="nav-group">Operations</div>
+    <a class="nav-item" data-view="recon" href="#recon"><svg class="ic"><use href="#i-radar"/></svg>Recon<span class="nav-count" id="nav-count-recon"></span></a>
+    <a class="nav-item" data-view="modules" href="#modules"><svg class="ic"><use href="#i-cpu"/></svg>Modules<span class="nav-count" id="nav-count-modules"></span></a>
+    <a class="nav-item" data-view="campaigns" href="#campaigns"><svg class="ic"><use href="#i-flag"/></svg>Campaigns</a>
+    <a class="nav-item" data-view="portal" href="#portal"><svg class="ic"><use href="#i-browser"/></svg>Portal page</a>
+    <div class="nav-group">Engagement</div>
+    <a class="nav-item" data-view="scope" href="#scope"><svg class="ic"><use href="#i-target"/></svg>Scope</a>
+    <a class="nav-item" data-view="captures" href="#captures"><svg class="ic"><use href="#i-key"/></svg>Captures<span class="nav-count" id="nav-count-captures"></span></a>
+    <a class="nav-item" data-view="report" href="#report"><svg class="ic"><use href="#i-file"/></svg>Report</a>
+    <div class="nav-group">System</div>
+    <a class="nav-item" data-view="settings" href="#settings"><svg class="ic"><use href="#i-sliders"/></svg>Settings</a>
+  </nav>
+  <div class="sb-foot"><span>Core <span class="mono" id="ver">&mdash;</span></span><span>Updated <span id="updated">&mdash;</span></span></div>
 </aside>
 
 <div class="app">
 <header class="topbar">
-  <div class="page-title" id="page-title">Dashboard</div>
-  <div class="head-right">
-    <span class="eng" id="eng">&mdash;</span>
-    <span class="pill" id="pill"><span class="led"></span><span id="pill-text">connecting</span></span>
-    <span class="pill lock" id="lock" title="read-only until unlocked"><span class="led"></span><span id="lock-text">read-only</span></span>
-    <button class="refresh" id="unlock" title="Unlock to control modules">Unlock</button>
-    <button class="refresh" id="refresh" title="Refresh now">Refresh</button>
-    <button class="refresh theme-toggle" id="theme-toggle" title="Toggle light/dark theme" aria-label="Toggle light or dark theme">&#9728;</button>
+  <div class="crumbs"><span id="crumb-eng">&mdash;</span><svg class="ic"><use href="#i-chev"/></svg><span id="page-title">Dashboard</span></div>
+  <div class="top-actions">
+    <span class="pill" id="pill" title="Connection to the core service"><span class="led"></span><span id="pill-text">Connecting</span></span>
+    <span class="top-sep"></span>
+    <span class="pill lock" id="lock" title="Read-only until unlocked"><svg class="ic i-lock"><use href="#i-lock"/></svg><svg class="ic i-unlock"><use href="#i-unlock"/></svg><span id="lock-text">Read-only</span></span>
+    <button class="btn sm" id="unlock" title="Unlock to control modules">Unlock</button>
+    <button class="icon-btn" id="refresh" title="Refresh now" aria-label="Refresh now"><svg class="ic"><use href="#i-refresh"/></svg></button>
+    <button class="icon-btn" id="theme-toggle" title="Toggle theme" aria-label="Toggle light or dark theme"><svg class="ic i-sun"><use href="#i-sun"/></svg><svg class="ic i-moon"><use href="#i-moon"/></svg></button>
   </div>
 </header>
 
-<div class="tokenbar" id="tokenbar">
-  <label>API token
-    <input type="password" id="token-input" autocomplete="off" spellcheck="false"
-           placeholder="paste from `pomctl token`"></label>
-  <button class="primary" id="token-save">Unlock</button>
-  <button id="token-cancel">Cancel</button>
-  <span class="hint">state-changing calls carry this token; it stays in this browser tab only.</span>
-  <span class="msg" id="token-msg"></span>
+<div class="tokenbar" id="tokenbar" role="dialog" aria-modal="true" aria-labelledby="token-title">
+  <div class="modal">
+    <div class="modal-head"><h3 id="token-title">Unlock controls</h3></div>
+    <div class="modal-body">
+      <p>Controlling modules, editing scope, the portal page, campaigns and interface roles needs the API token. Print it on the device with <code>pomctl token</code>.</p>
+      <label class="field"><span>API token</span>
+        <input type="password" id="token-input" autocomplete="off" spellcheck="false" placeholder="Paste the token"></label>
+      <div class="msg" id="token-msg"></div>
+      <p class="hint">Kept in this browser tab only and sent as a bearer header &mdash; never written into the page.</p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="token-cancel">Cancel</button>
+      <button class="btn primary" id="token-save">Unlock</button>
+    </div>
+  </div>
 </div>
 
 <main>
   <div class="banner" id="banner"></div>
 
   <section class="view active" data-view="dashboard" id="view-dashboard">
-  <section class="cards" id="cards"></section>
-
-  <section class="block">
-    <h2>Threats <span class="count" id="threat-count"></span></h2>
-    <div id="threats"><div class="muted">reading&hellip;</div></div>
-  </section>
-
-  </section><!-- /dashboard -->
-
-  <section class="view" data-view="modules" id="view-modules">
-  <section class="block">
-    <h2>Modules <span class="count" id="module-count"></span></h2>
-    <div id="modules"><div class="muted">reading&hellip;</div></div>
-  </section>
-
-  </section><!-- /modules -->
-
-  <section class="view" data-view="campaigns" id="view-campaigns">
-  <section class="block">
-    <h2>Campaigns <span class="count" id="campaign-state"></span></h2>
-    <div class="campaign-run">
-      <select id="campaign-name"></select>
-      <input id="campaign-duration" type="number" min="0" placeholder="duration (s), optional">
-      <button class="btn start" id="campaign-start">Run</button>
-      <button class="btn stop" id="campaign-stop">Stop</button>
-      <span class="hint" id="campaign-hint">unlock to run a campaign</span>
+    <div class="page-head">
+      <div><h1>Dashboard</h1><p>The engagement, the air around the device, and the device itself, live.</p></div>
+    </div>
+    <section class="grid kpis" id="cards"></section>
+    <div class="grid split">
+      <section class="panel">
+        <header class="panel-head">
+          <h2 class="panel-title"><svg class="ic"><use href="#i-shield"/></svg>Threats <span class="count" id="threat-count"></span></h2>
+          <span class="panel-note">Blue-side detectors</span>
+        </header>
+        <div class="panel-body flush" id="threats"><div class="muted">Loading&hellip;</div></div>
+      </section>
+      <section class="panel">
+        <header class="panel-head"><h2 class="panel-title"><svg class="ic"><use href="#i-server"/></svg>System</h2></header>
+        <div class="panel-body flush" id="sys-status"><div class="muted">Loading&hellip;</div></div>
+      </section>
+    </div>
+    <div class="grid cols-2">
+      <section class="panel">
+        <header class="panel-head">
+          <h2 class="panel-title"><svg class="ic"><use href="#i-cpu"/></svg>Modules</h2>
+          <div class="panel-actions"><span class="panel-note" id="dash-mod-count"></span><a class="panel-link" href="#modules">Manage</a></div>
+        </header>
+        <div class="panel-body flush" id="dash-modules"><div class="muted">Loading&hellip;</div></div>
+      </section>
+      <section class="panel">
+        <header class="panel-head">
+          <h2 class="panel-title"><svg class="ic"><use href="#i-activity"/></svg>Recent activity</h2>
+          <a class="panel-link" href="#report">Report</a>
+        </header>
+        <div class="panel-body flush" id="activity"><div class="muted">Loading&hellip;</div></div>
+      </section>
     </div>
   </section>
-
-  </section><!-- /campaigns -->
-
-  <section class="view" data-view="scope" id="view-scope">
-  <section class="block">
-    <h2>Scope <span class="count" id="scope-count"></span></h2>
-    <div id="scope"><div class="muted">reading&hellip;</div></div>
-    <div class="scope-add" id="scope-add">
-      <select id="scope-list" title="which list">
-        <option value="allow">allow</option>
-        <option value="deny">deny</option>
-      </select>
-      <select id="scope-kind" title="subject kind">
-        <option value="ssid">ssid</option>
-        <option value="bssid">bssid</option>
-        <option value="client">client</option>
-        <option value="net">net</option>
-        <option value="channel">channel</option>
-      </select>
-      <input id="scope-value" autocomplete="off" spellcheck="false" placeholder="value">
-      <button class="btn" id="scope-add-btn">Add</button>
-      <span class="hint" id="scope-hint">unlock to edit scope</span>
-    </div>
-  </section>
-
-  </section><!-- /scope -->
-
-  <section class="view" data-view="portal" id="view-portal">
-  <section class="block">
-    <h2>Portal page</h2>
-    <div class="two-col" id="portal-edit">
-      <div class="portal-form">
-        <label>Title
-          <input id="portal-title" autocomplete="off" spellcheck="false"
-                 placeholder="Wi-Fi Login"></label>
-        <label>Message
-          <textarea id="portal-message" rows="3" spellcheck="false"
-                    placeholder="Sign in to connect to the internet."></textarea></label>
-        <div class="portal-actions">
-          <button class="btn" id="portal-save">Save</button>
-          <button class="btn" id="portal-revert">Revert</button>
-          <span class="hint" id="portal-hint">unlock to edit the portal page</span>
-        </div>
-        <div class="portal-note" id="portal-note"></div>
-      </div>
-      <div class="portal-preview">
-        <div class="preview-label">Preview &mdash; what a landed client sees</div>
-        <div class="signin-card">
-          <h3 id="pv-title">Wi-Fi Login</h3>
-          <p id="pv-message">Sign in to connect to the internet.</p>
-          <label>Username or email<input disabled></label>
-          <label>Password<input type="password" disabled></label>
-          <button class="signin-btn" disabled>Connect</button>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  </section><!-- /portal -->
 
   <section class="view" data-view="recon" id="view-recon">
-  <section class="block two-col">
-    <div>
-      <h2>Access points <span class="count" id="ap-count"></span></h2>
-      <div id="aps"><div class="muted">reading&hellip;</div></div>
-      <div class="ap-export">
-        <button class="btn" id="wigle-dl">Download WiGLE .csv</button>
+    <div class="page-head">
+      <div><h1>Recon</h1><p>Access points and stations heard by the audit radio, refreshed every few seconds.</p></div>
+      <div class="page-actions">
         <span class="hint" id="wigle-hint"></span>
+        <button class="btn" id="wigle-dl"><svg class="ic"><use href="#i-download"/></svg>Export WiGLE CSV</button>
       </div>
     </div>
-    <div>
-      <h2>Stations <span class="count" id="sta-count"></span></h2>
-      <div id="stations"><div class="muted">reading&hellip;</div></div>
+    <section class="panel">
+      <header class="panel-head"><h2 class="panel-title"><svg class="ic"><use href="#i-wifi"/></svg>Access points <span class="count" id="ap-count"></span></h2></header>
+      <div class="panel-body flush" id="aps"><div class="muted">Loading&hellip;</div></div>
+    </section>
+    <section class="panel">
+      <header class="panel-head"><h2 class="panel-title"><svg class="ic"><use href="#i-device"/></svg>Stations <span class="count" id="sta-count"></span></h2></header>
+      <div class="panel-body flush" id="stations"><div class="muted">Loading&hellip;</div></div>
+    </section>
+  </section>
+
+  <section class="view" data-view="modules" id="view-modules">
+    <div class="page-head">
+      <div><h1>Modules</h1><p>Red- and blue-side capabilities. A transmitting module only starts for a target that is in scope.</p></div>
+    </div>
+    <section class="panel">
+      <header class="panel-head">
+        <h2 class="panel-title"><svg class="ic"><use href="#i-cpu"/></svg>All modules</h2>
+        <span class="panel-note" id="module-count"></span>
+      </header>
+      <div class="panel-body flush" id="modules"><div class="muted">Loading&hellip;</div></div>
+    </section>
+  </section>
+
+  <section class="view" data-view="campaigns" id="view-campaigns">
+    <div class="page-head">
+      <div><h1>Campaigns</h1><p>Templated runs: survey, act within scope, then build the report automatically.</p></div>
+    </div>
+    <section class="panel">
+      <header class="panel-head">
+        <h2 class="panel-title"><svg class="ic"><use href="#i-flag"/></svg>Run a campaign</h2>
+        <span class="panel-note" id="campaign-state"></span>
+      </header>
+      <div class="panel-body">
+        <div class="form-row campaign-run">
+          <label class="field grow"><span>Template</span><select id="campaign-name"></select></label>
+          <label class="field w-180"><span>Duration (seconds)</span>
+            <input id="campaign-duration" type="number" min="0" placeholder="Template default"></label>
+          <div class="field-actions">
+            <button class="btn primary" id="campaign-start"><svg class="ic"><use href="#i-play"/></svg>Run</button>
+            <button class="btn danger" id="campaign-stop"><svg class="ic"><use href="#i-stop"/></svg>Stop</button>
+          </div>
+        </div>
+        <p class="hint" id="campaign-hint">Unlock to run a campaign.</p>
+      </div>
+    </section>
+  </section>
+
+  <section class="view" data-view="portal" id="view-portal">
+    <div class="page-head">
+      <div><h1>Portal page</h1><p>The sign-in page served to a client once it lands on the access point.</p></div>
+    </div>
+    <div class="grid cols-2" id="portal-edit">
+      <section class="panel">
+        <header class="panel-head"><h2 class="panel-title"><svg class="ic"><use href="#i-edit"/></svg>Content</h2></header>
+        <div class="panel-body portal-form">
+          <label class="field"><span>Title</span>
+            <input id="portal-title" autocomplete="off" spellcheck="false" placeholder="Wi-Fi Login"></label>
+          <label class="field"><span>Message</span>
+            <textarea id="portal-message" rows="4" spellcheck="false" placeholder="Sign in to connect to the internet."></textarea></label>
+          <div class="portal-note" id="portal-note"></div>
+        </div>
+        <footer class="panel-foot">
+          <span class="hint" id="portal-hint">Unlock to edit the portal page.</span>
+          <span class="spacer"></span>
+          <button class="btn" id="portal-revert">Revert</button>
+          <button class="btn primary" id="portal-save">Save changes</button>
+        </footer>
+      </section>
+      <section class="panel">
+        <header class="panel-head">
+          <h2 class="panel-title"><svg class="ic"><use href="#i-browser"/></svg>Preview</h2>
+          <span class="panel-note">What a landed client sees</span>
+        </header>
+        <div class="panel-body">
+          <div class="pv-frame">
+            <div class="pv-bar"><span class="pv-dots"><i></i><i></i><i></i></span><span class="pv-url">captive.portal/login</span></div>
+            <div class="pv-screen">
+              <div class="signin-card">
+                <h3 id="pv-title">Wi-Fi Login</h3>
+                <p id="pv-message">Sign in to connect to the internet.</p>
+                <label>Username or email<input disabled></label>
+                <label>Password<input type="password" disabled></label>
+                <button class="signin-btn" disabled>Connect</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   </section>
 
-  </section><!-- /recon -->
+  <section class="view" data-view="scope" id="view-scope">
+    <div class="page-head">
+      <div><h1>Scope</h1><p>What this engagement may touch. Deny wins, and an empty allow-list permits nothing.</p></div>
+    </div>
+    <section class="panel">
+      <header class="panel-head"><h2 class="panel-title"><svg class="ic"><use href="#i-target"/></svg>Scope rules <span class="count" id="scope-count"></span></h2></header>
+      <div class="panel-body flush" id="scope"><div class="muted">Loading&hellip;</div></div>
+      <footer class="panel-foot scope-add" id="scope-add">
+        <select id="scope-list" title="List">
+          <option value="allow">Allow</option>
+          <option value="deny">Deny</option>
+        </select>
+        <select id="scope-kind" title="Kind">
+          <option value="ssid">SSID</option>
+          <option value="bssid">BSSID</option>
+          <option value="client">Client</option>
+          <option value="net">Network</option>
+          <option value="channel">Channel</option>
+        </select>
+        <input id="scope-value" autocomplete="off" spellcheck="false" placeholder="value">
+        <button class="btn" id="scope-add-btn"><svg class="ic"><use href="#i-plus"/></svg>Add rule</button>
+        <span class="hint" id="scope-hint">Unlock to edit scope.</span>
+      </footer>
+    </section>
+  </section>
 
   <section class="view" data-view="captures" id="view-captures">
-  <section class="block">
-    <h2>Captures <span class="count" id="cap-count"></span></h2>
-    <div id="captures"><div class="muted">reading&hellip;</div></div>
+    <div class="page-head">
+      <div><h1>Captures</h1><p>Evidence recorded by content hash. Plaintext stays on the device.</p></div>
+    </div>
+    <section class="panel">
+      <header class="panel-head"><h2 class="panel-title"><svg class="ic"><use href="#i-key"/></svg>Evidence <span class="count" id="cap-count"></span></h2></header>
+      <div class="panel-body flush" id="captures"><div class="muted">Loading&hellip;</div></div>
+    </section>
   </section>
 
-  </section><!-- /captures -->
-
   <section class="view" data-view="report" id="view-report">
-  <section class="block">
-    <h2>Report</h2>
-    <div class="report-actions">
-      <button class="btn" id="report-generate">Generate report</button>
-      <button class="btn" id="report-download" disabled>Download .md</button>
-      <button class="btn" id="report-copy" disabled>Copy</button>
-      <span class="hint" id="report-hint">build a client report from the engagement log</span>
+    <div class="page-head">
+      <div><h1>Report</h1><p>The client deliverable, built by the core from the engagement log.</p></div>
+      <div class="page-actions">
+        <button class="btn primary" id="report-generate"><svg class="ic"><use href="#i-file"/></svg>Generate report</button>
+      </div>
     </div>
-    <pre class="report-pre" id="report-pre" hidden></pre>
-    <div class="report-deliver">
-      <input id="deliver-url" type="url" autocomplete="off" spellcheck="false"
-             placeholder="https://collector.example/intake">
-      <button class="btn" id="deliver-btn">Deliver</button>
-      <span class="hint" id="deliver-hint">unlock to deliver the report to a URL</span>
-    </div>
-  </section><!-- /report block -->
-  </section><!-- /report view -->
+    <section class="panel">
+      <header class="panel-head">
+        <h2 class="panel-title"><svg class="ic"><use href="#i-file"/></svg>Engagement report</h2>
+        <div class="panel-actions">
+          <button class="btn sm" id="report-copy" disabled><svg class="ic"><use href="#i-copy"/></svg>Copy</button>
+          <button class="btn sm" id="report-download" disabled><svg class="ic"><use href="#i-download"/></svg>Download .md</button>
+        </div>
+      </header>
+      <div class="panel-body"><p class="hint" id="report-hint">Build a client report from the engagement log.</p></div>
+      <pre class="report-pre" id="report-pre" hidden></pre>
+    </section>
+    <section class="panel">
+      <header class="panel-head">
+        <h2 class="panel-title"><svg class="ic"><use href="#i-send"/></svg>Deliver</h2>
+        <span class="panel-note">Send the report to your collector</span>
+      </header>
+      <div class="panel-body report-deliver">
+        <input id="deliver-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://collector.example/intake">
+        <button class="btn" id="deliver-btn"><svg class="ic"><use href="#i-send"/></svg>Deliver</button>
+      </div>
+      <footer class="panel-foot"><span class="hint" id="deliver-hint">Unlock to deliver the report to a URL.</span></footer>
+    </section>
+  </section>
 
   <section class="view" data-view="settings" id="view-settings">
-    <section class="block">
-      <h2>Settings</h2>
-      <div class="muted">Interfaces &amp; roles, uplink, firewall, plugins, fleet
-        (C2), engagement &amp; authorization, and the API token will live here.
-        Coming next.</div>
-    </section>
+    <div class="page-head">
+      <div><h1>Settings</h1><p>Device configuration, the engagement, and this browser session.</p></div>
+      <div class="page-actions"><button class="btn" id="settings-reload"><svg class="ic"><use href="#i-refresh"/></svg>Reload</button></div>
+    </div>
+    <nav class="tabs" id="set-tabs" aria-label="Settings sections">
+      <a class="tab" data-sub="general" href="#settings/general">General</a>
+      <a class="tab" data-sub="engagement" href="#settings/engagement">Engagement</a>
+      <a class="tab" data-sub="interfaces" href="#settings/interfaces">Interfaces</a>
+      <a class="tab" data-sub="network" href="#settings/network">Network</a>
+      <a class="tab" data-sub="fleet" href="#settings/fleet">Fleet</a>
+      <a class="tab" data-sub="plugins" href="#settings/plugins">Plugins</a>
+      <a class="tab" data-sub="about" href="#settings/about">About</a>
+    </nav>
+
+    <div class="set-pane" data-sub="general">
+      <div class="set-stack">
+        <section class="panel">
+          <header class="panel-head"><div><h2 class="panel-title">Access</h2>
+            <p class="panel-desc">Viewing needs no token. Changing state needs the API token.</p></div></header>
+          <div class="panel-body flush" id="set-access"></div>
+          <footer class="panel-foot">
+            <span class="hint">The token lives in this tab's session storage and is sent as a bearer header.</span>
+            <span class="spacer"></span>
+            <button class="btn" id="set-access-btn">Unlock</button>
+          </footer>
+        </section>
+        <section class="panel">
+          <header class="panel-head"><div><h2 class="panel-title">Appearance</h2>
+            <p class="panel-desc">Catppuccin Mocha (dark) or Latte (light). System follows the operating system.</p></div></header>
+          <div class="panel-body">
+            <div class="seg" id="theme-seg" role="radiogroup" aria-label="Theme">
+              <button type="button" data-pref="system">System</button><button type="button" data-pref="light">Light</button><button type="button" data-pref="dark">Dark</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="set-pane" data-sub="engagement">
+      <div class="set-stack">
+        <section class="panel">
+          <header class="panel-head">
+            <div><h2 class="panel-title">Active engagement</h2>
+              <p class="panel-desc">Opened on the device with <code>pomctl setup</code>, which records the operator's affirmation.</p></div>
+            <a class="panel-link" href="#scope">Edit scope</a>
+          </header>
+          <div class="panel-body flush" id="set-engagement"><div class="muted">Loading&hellip;</div></div>
+        </section>
+        <section class="panel">
+          <header class="panel-head">
+            <div><h2 class="panel-title">Authorization terms</h2>
+              <p class="panel-desc">The statement the operator affirms when an engagement is opened.</p></div>
+            <span class="panel-note" id="set-terms-ver"></span>
+          </header>
+          <pre class="report-pre terms" id="set-terms">Loading&hellip;</pre>
+        </section>
+      </div>
+    </div>
+
+    <div class="set-pane" data-sub="interfaces">
+      <section class="panel">
+        <header class="panel-head"><div><h2 class="panel-title">Interfaces and roles <span class="count" id="set-iface-count"></span></h2>
+          <p class="panel-desc">Each interface works in one role; the role sets its firewall zone and uplink preference.</p></div></header>
+        <div class="panel-body flush" id="set-interfaces"><div class="muted">Loading&hellip;</div></div>
+        <footer class="panel-foot"><span class="hint" id="set-iface-hint">Unlock to change roles.</span></footer>
+      </section>
+    </div>
+
+    <div class="set-pane" data-sub="network">
+      <div class="set-stack">
+        <section class="panel">
+          <header class="panel-head"><h2 class="panel-title">Uplink</h2><span class="panel-note">Wired is preferred over the 5G modem</span></header>
+          <div class="panel-body flush" id="set-uplink"><div class="muted">Loading&hellip;</div></div>
+        </section>
+        <section class="panel">
+          <header class="panel-head"><h2 class="panel-title">Firewall</h2><span class="panel-note">One nftables zone per role</span></header>
+          <div class="panel-body flush" id="set-firewall"><div class="muted">Loading&hellip;</div></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="set-pane" data-sub="fleet">
+      <section class="panel">
+        <header class="panel-head"><div><h2 class="panel-title">Self-hosted check-in</h2>
+          <p class="panel-desc">An optional agent that reports status to a server you run. Off until enrolled; the secret is never shown.</p></div></header>
+        <div class="panel-body flush" id="set-fleet"><div class="muted">Loading&hellip;</div></div>
+      </section>
+    </div>
+
+    <div class="set-pane" data-sub="plugins">
+      <section class="panel">
+        <header class="panel-head"><div><h2 class="panel-title">Plugins <span class="count" id="set-plugin-count"></span></h2>
+          <p class="panel-desc">Drop-in modules loaded from the plugins directory at startup.</p></div></header>
+        <div class="panel-body flush" id="set-plugins"><div class="muted">Loading&hellip;</div></div>
+      </section>
+    </div>
+
+    <div class="set-pane" data-sub="about">
+      <section class="panel">
+        <header class="panel-head"><h2 class="panel-title">About this device</h2></header>
+        <div class="panel-body flush" id="set-about"><div class="muted">Loading&hellip;</div></div>
+      </section>
+    </div>
   </section>
 </main>
 
-<footer>
-  <span>POMEGRANATE acts only within a defined engagement. Authorized testing only.</span>
-</footer>
+<footer class="foot">POMEGRANATE acts only within a defined engagement. Authorized testing only.</footer>
 </div><!-- /.app -->
 
 <div id="toasts"></div>
@@ -636,49 +979,16 @@
 <script>
 "use strict";
 
-// Theme: Catppuccin Mocha (dark) / Latte (light). Follow the operator's OS by
-// default; a click overrides it and the choice is remembered. Runs now (the
-// button is already in the DOM, script is at end of body) so there is no flash.
-(function () {
-  var root = document.documentElement;
-  var btn = document.getElementById("theme-toggle");
-  var SUN = "☀", MOON = "☾";           // ☀ switch-to-light, ☾ switch-to-dark
-  function isDark(pref) {
-    if (pref === "dark") return true;
-    if (pref === "light") return false;
-    return !window.matchMedia("(prefers-color-scheme: light)").matches;
-  }
-  function apply(pref) {
-    if (pref === "dark" || pref === "light") root.setAttribute("data-theme", pref);
-    else root.removeAttribute("data-theme");
-    if (btn) {
-      var dark = isDark(pref);
-      btn.textContent = dark ? SUN : MOON;
-      btn.title = dark ? "Switch to light theme" : "Switch to dark theme";
-    }
-  }
-  var saved = null;
-  try { saved = localStorage.getItem("pom_theme"); } catch (e) {}
-  apply(saved);
-  if (btn) btn.addEventListener("click", function () {
-    var cur = root.getAttribute("data-theme");
-    var next = isDark(cur) ? "light" : "dark";
-    try { localStorage.setItem("pom_theme", next); } catch (e) {}
-    apply(next);
-  });
-})();
-
-// The web UI is a client of the core's HTTP API, like the panel is of the
-// socket. Monitoring reads the open (no-token) ops; the token-gated writes are
-// start / stop a module, editing the engagement's scope, and designing the
-// portal sign-in page. All air-sourced strings (SSIDs, probes, device names)
-// and operator-authored text are written with textContent, never innerHTML.
+// The web UI is a client of the core's HTTP API, exactly as the panel app is a
+// client of the Unix socket. Monitoring reads the open (no-token) ops; the
+// token-gated writes are start/stop a module, scope edits, the portal page,
+// campaigns and interface roles. Air-sourced strings (SSIDs, probes, device and
+// operator names) and operator text are always written with textContent.
 
 const OPS = ["status","engagement","modules","campaigns","recon","apwatch",
-             "deauthwatch","capture","portal","eviltwin"];
+             "deauthwatch","capture","portal","eviltwin","engagement.log"];
 const SEV_ORDER = { high:3, medium:2, low:1, info:0 };
 const REFRESH_MS = 2500;
-// scope subject kinds (match pomegranate/scope.py) and an entry-format hint each
 const KINDS = ["ssid","bssid","client","net","channel"];
 const KIND_HINT = {
   ssid:"exact name or pattern, e.g. Corp-*",
@@ -688,22 +998,14 @@ const KIND_HINT = {
   channel:"channel or band:, e.g. 36 or band:5",
 };
 let lastUpdate = 0;
-// the portal editor's inputs are populated once from the portal status (so the
-// poll never wipes a half-typed edit); portalBaseline backs Revert.
 let portalReady = false;
 let portalBaseline = { title:"", message:"" };
-let campaignReady = false;        // populate the campaign template <select> once
-// the engagement report is built on demand (not polled); the last Markdown built
-// backs Download / Copy.
+let campaignReady = false;
 let reportMarkdown = "";
 let reportName = "engagement";
 
-// The token is per-viewer: it lives in this tab's sessionStorage only, is never
-// sent to the core except as the Bearer header, and is never written into the
-// page. Read-only ops ignore it; state-changing ops require it.
-function getToken() {
-  try { return sessionStorage.getItem("pom_token") || ""; } catch (e) { return ""; }
-}
+// --- token: per-tab, bearer header only, never written into the page -------
+function getToken() { try { return sessionStorage.getItem("pom_token") || ""; } catch (e) { return ""; } }
 function setToken(t) { try { sessionStorage.setItem("pom_token", t); } catch (e) {} }
 function clearToken() { try { sessionStorage.removeItem("pom_token"); } catch (e) {} }
 
@@ -712,27 +1014,13 @@ async function api(op, args) {
     const headers = { "Content-Type":"application/json" };
     const t = getToken();
     if (t) headers["Authorization"] = "Bearer " + t;
-    const r = await fetch("/api", {
-      method:"POST", headers,
-      body: JSON.stringify(Object.assign({op}, args || {})),
-    });
+    const r = await fetch("/api", { method:"POST", headers,
+      body: JSON.stringify(Object.assign({op}, args || {})) });
     return await r.json();
-  } catch (e) {
-    return { ok:false, error:String(e && e.message || e) };
-  }
+  } catch (e) { return { ok:false, error:String(e && e.message || e) }; }
 }
 
-// --- toasts (transient feedback for an action) ---------------------------
-function toast(msg, kind) {
-  const host = document.getElementById("toasts");
-  const t = el("div", "toast " + (kind || ""), msg);
-  host.appendChild(t);
-  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .3s";
-    setTimeout(() => t.remove(), 300); }, kind === "pending" ? 1400 : 3600);
-  return t;
-}
-
-// --- tiny DOM helpers (text goes in as text, never as markup) ------------
+// --- tiny DOM helpers (text in as text, never as markup) -------------------
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -741,10 +1029,25 @@ function el(tag, cls, text) {
 }
 function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
 function muted(msg) { return el("div", "muted", msg); }
-
+function icon(name) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("class", "ic");
+  const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  u.setAttribute("href", "#i-" + name);
+  s.appendChild(u); return s;
+}
+function tag(cls, text) { return el("span", "tag " + cls, text); }
+function toast(msg, kind) {
+  const host = document.getElementById("toasts");
+  const t = el("div", "toast " + (kind || ""));
+  t.appendChild(el("span", "toast-msg", msg));
+  host.appendChild(t);
+  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .3s";
+    setTimeout(() => t.remove(), 300); }, kind === "pending" ? 1400 : 3600);
+  return t;
+}
 function table(headers, rows) {
-  const t = el("table");
-  const thead = el("thead"), htr = el("tr");
+  const t = el("table"), thead = el("thead"), htr = el("tr");
   headers.forEach(h => htr.appendChild(el("th", null, h)));
   thead.appendChild(htr); t.appendChild(thead);
   const tb = el("tbody");
@@ -752,97 +1055,113 @@ function table(headers, rows) {
     const tr = el("tr");
     cells.forEach(c => {
       const td = el("td");
-      if (c == null) { td.textContent = "—"; }
-      else if (c instanceof Node) { td.appendChild(c); }
+      if (c == null) td.textContent = "—";
+      else if (c instanceof Node) td.appendChild(c);
       else if (typeof c === "object" && c.text !== undefined) {
         td.textContent = c.text; if (c.cls) td.className = c.cls;
-      } else { td.textContent = String(c); }
+      } else td.textContent = String(c);
       tr.appendChild(td);
     });
     tb.appendChild(tr);
   });
-  t.appendChild(tb);
-  return t;
+  t.appendChild(tb); return t;
 }
-function tag(cls, text) { return el("span", "tag " + cls, text); }
+function kvRow(k, valueNode) {
+  const row = el("div", "kv-row");
+  row.appendChild(el("div", "kv-k", k));
+  const v = el("div", "kv-v");
+  if (valueNode instanceof Node) v.appendChild(valueNode); else v.textContent = valueNode;
+  row.appendChild(v); return row;
+}
+function stat(dotCls, text) {
+  const s = el("span", "stat");
+  s.appendChild(el("span", "dot " + (dotCls || "")));
+  s.appendChild(document.createTextNode(text));
+  return s;
+}
 
-// --- connection + engagement banner --------------------------------------
+// --- theme: Catppuccin Mocha / Latte; "system" follows the OS --------------
+function themePref() { try { return localStorage.getItem("pom_theme") || "system"; } catch (e) { return "system"; } }
+function isDark(pref) {
+  if (pref === "dark") return true;
+  if (pref === "light") return false;
+  return !window.matchMedia("(prefers-color-scheme: light)").matches;
+}
+function applyTheme(pref) {
+  document.documentElement.setAttribute("data-theme", isDark(pref) ? "dark" : "light");
+  try { localStorage.setItem("pom_theme", pref); } catch (e) {}
+  document.querySelectorAll("#theme-seg button").forEach(b =>
+    b.classList.toggle("on", b.dataset.pref === pref));
+}
+function toggleTheme() { applyTheme(isDark(themePref()) ? "light" : "dark"); }
+window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+  if (themePref() === "system") applyTheme("system");
+});
+
+// --- connection, engagement, KPI cards -------------------------------------
 function setStatus(status) {
   const pill = document.getElementById("pill");
   const txt = document.getElementById("pill-text");
   const banner = document.getElementById("banner");
   if (status && status.ok) {
-    pill.className = "pill live"; txt.textContent = "live";
+    pill.className = "pill live"; txt.textContent = "Live";
     banner.className = "banner";
     document.getElementById("ver").textContent = status.version || "?";
   } else {
-    pill.className = "pill down"; txt.textContent = "unreachable";
+    pill.className = "pill down"; txt.textContent = "Unreachable";
     banner.className = "banner show";
     banner.textContent = "pomegranated is not reachable: "
       + ((status && status.error) || "no response from the core service.");
   }
 }
-
 function renderEngagement(reply) {
   const eng = reply && reply.engagement;
   const node = document.getElementById("eng");
+  const crumb = document.getElementById("crumb-eng");
   clear(node);
-  if (!eng) { node.appendChild(el("span", "dim", "no engagement (idle)")); return; }
-  node.appendChild(document.createTextNode("engagement "));
-  node.appendChild(el("b", null, eng.name || "?"));
+  if (!eng) {
+    node.appendChild(el("span", "ctx-name dim", "No engagement"));
+    crumb.textContent = "Idle"; return;
+  }
+  node.appendChild(el("span", "ctx-name", eng.name || "?"));
+  const meta = el("div", "ctx-meta");
   const can = reply.can_transmit;
-  node.appendChild(document.createTextNode(" "));
-  node.appendChild(tag(can ? "tx" : "off", can ? "may transmit" : "read-only"));
+  meta.appendChild(tag(can ? "tx" : "off", can ? "May transmit" : "Read-only"));
+  if (eng.client) meta.appendChild(el("span", "dim", eng.client));
+  node.appendChild(meta);
+  crumb.textContent = eng.name || "?";
 }
-
-// --- overview cards -------------------------------------------------------
-function card(k, valueNode, subText) {
-  const c = el("div", "card");
-  c.appendChild(el("div", "k", k));
-  c.appendChild(valueNode);
-  if (subText) c.appendChild(el("div", "sub2", subText));
-  return c;
+function capturesTotal(r) {
+  return ((r.capture || {}).captures || []).length
+    + ((r.portal || {}).captures || []).length
+    + ((r.eviltwin || {}).captures || []).length;
+}
+function kpi(label, iconName, value, sub, cls) {
+  const k = el("div", "kpi" + (cls ? " " + cls : ""));
+  const top = el("div", "kpi-top");
+  top.appendChild(el("span", null, label));
+  top.appendChild(icon(iconName));
+  k.appendChild(top);
+  k.appendChild(el("div", "kpi-val", value));
+  if (sub) k.appendChild(el("div", "kpi-sub", sub));
+  return k;
 }
 function renderCards(r) {
   const host = document.getElementById("cards"); clear(host);
-  const eng = (r.engagement || {}).engagement;
-  // Engagement
-  const ev = el("div", eng ? "v small" : "v small", eng ? eng.name : "none");
-  if (!eng) ev.classList.add("dim");
-  host.appendChild(card("Engagement", ev,
-    eng ? [eng.operator, eng.client, eng.authorization].filter(Boolean).join("  •  ")
-        : "idle — open one to transmit"));
-  // Recon
   const rec = r.recon || {}, rst = rec.status || {};
-  let recVal, recSub;
-  if (rst.scanning) {
-    recVal = el("div", "v", (rec.access_points || []).length + " / "
-      + (rec.stations || []).length);
-    recSub = "APs / stations — scanning ch " + (rst.channel != null ? rst.channel : "?");
-  } else {
-    recVal = el("div", "v small dim", "off");
-    recSub = rec.ok === false ? (rec.error || "") : "recon not running";
-  }
-  host.appendChild(card("Recon", recVal, recSub));
-  // Uplink (from status)
-  const up = (r.status || {}).uplink || {};
-  const upVal = el("div", "v small", up.active || "none");
-  if (!up.active) upVal.classList.add("dim");
-  host.appendChild(card("Uplink", upVal,
-    up.available === false ? "ip tooling absent"
-      : (up.forward ? "forwarding on" : "forwarding off")));
-  // Firewall (from status)
-  const fw = (r.status || {}).firewall || {};
-  let fwVal;
-  if (fw.available === false) fwVal = el("div", "v small dim", "n/a");
-  else fwVal = el("div", "v small", fw.applied ? "active" : "off");
-  if (!fw.applied && fw.available !== false) fwVal.classList.add("dim");
-  host.appendChild(card("Firewall", fwVal,
-    fw.available === false ? "nft absent"
-      : (fw.applied ? "zone policy applied" : "not applied")));
+  const scanning = !!rst.scanning;
+  const aps = (rec.access_points || []).length, sta = (rec.stations || []).length;
+  const threats = findings(r).length, caps = capturesTotal(r);
+  host.appendChild(kpi("Access points", "i-wifi", scanning ? String(aps) : "—",
+    scanning ? ("scanning ch " + (rst.channel != null ? rst.channel : "?")) : "recon not running"));
+  host.appendChild(kpi("Stations", "i-device", scanning ? String(sta) : "—",
+    scanning ? "seen on the air" : "recon not running"));
+  host.appendChild(kpi("Threats", "i-shield", String(threats),
+    threats ? "needs attention" : "air is clean", threats ? "alert" : ""));
+  host.appendChild(kpi("Captures", "i-key", String(caps), "recorded by hash"));
 }
 
-// --- threats (the blue detectors, worst first) ---------------------------
+// --- threats (blue detectors, worst first) ---------------------------------
 function findings(r) {
   const out = [];
   for (const f of ((r.apwatch || {}).findings || []))
@@ -850,10 +1169,9 @@ function findings(r) {
                who:f.ssid || (f.bssids && f.bssids[0]) || "?", detail:f.detail || "" });
   for (const f of ((r.deauthwatch || {}).findings || [])) {
     const win = f.window ? (" in " + f.window + "s") : "";
-    out.push({ sev:f.severity || "info", kind:f.kind || "?",
-               who:f.bssid || "?",
-               detail:(f.count != null ? (f.count + " deauth/disassoc frames" + win
-                 + (f.broadcast ? " (broadcast)" : "")) : "") });
+    out.push({ sev:f.severity || "info", kind:f.kind || "?", who:f.bssid || "?",
+      detail:(f.count != null ? (f.count + " deauth/disassoc frames" + win
+        + (f.broadcast ? " (broadcast)" : "")) : "") });
   }
   out.sort((a,b) => (SEV_ORDER[b.sev]||0) - (SEV_ORDER[a.sev]||0));
   return out;
@@ -861,17 +1179,15 @@ function findings(r) {
 function renderThreats(r) {
   const host = document.getElementById("threats"); clear(host);
   const fs = findings(r);
-  document.getElementById("threat-count").textContent = fs.length ? ("(" + fs.length + ")") : "";
+  document.getElementById("threat-count").textContent = fs.length || "";
   if (!fs.length) { host.appendChild(muted("No threats detected — the air is clean.")); return; }
   for (const f of fs) {
     const row = el("div", "threat " + f.sev);
-    const left = el("div"); left.appendChild(el("span", "sev " + f.sev, f.sev));
-    row.appendChild(left);
-    const body = el("div"); body.style.flex = "1";
-    const head = el("div");
+    row.appendChild(el("span", "sev " + f.sev, f.sev));
+    const body = el("div", "threat-body");
+    const head = el("div", "threat-head");
     head.appendChild(el("span", "who", f.who));
-    head.appendChild(document.createTextNode("  "));
-    head.appendChild(el("span", "dim", f.kind));
+    head.appendChild(el("span", "kind", f.kind));
     body.appendChild(head);
     if (f.detail) body.appendChild(el("div", "detail", f.detail));
     row.appendChild(body);
@@ -879,12 +1195,88 @@ function renderThreats(r) {
   }
 }
 
-// --- modules --------------------------------------------------------------
+// --- dashboard: system panel, module summary, activity feed ----------------
+function renderSystem(r) {
+  const host = document.getElementById("sys-status"); clear(host);
+  const s = r.status || {};
+  const up = s.uplink || {}, fw = s.firewall || {};
+  host.appendChild(kvRow("Core", el("span", "mono", (s.version || "?") )));
+  if (s.uptime != null) host.appendChild(kvRow("Uptime", fmtDuration(s.uptime)));
+  let upNode;
+  if (up.available === false) upNode = stat("", "ip tooling absent");
+  else if (up.active) upNode = stat(up.forward ? "ok" : "warn",
+    up.active + (up.forward ? " — forwarding" : " — no forwarding"));
+  else upNode = stat("bad", "no uplink");
+  host.appendChild(kvRow("Uplink", upNode));
+  let fwNode;
+  if (fw.available === false) fwNode = stat("", "nftables absent");
+  else fwNode = stat(fw.applied ? "ok" : "warn", fw.applied ? "zone policy applied" : "not applied");
+  host.appendChild(kvRow("Firewall", fwNode));
+  const http = (s.http || []);
+  host.appendChild(kvRow("Management",
+    http.length ? el("span", "mono", http.join(", ")) : stat("warn", "no HTTP address")));
+  const pos = s.position;
+  if (pos) host.appendChild(kvRow("Position",
+    el("span", "mono", pos.lat.toFixed(4) + ", " + pos.lon.toFixed(4) + " (" + (pos.source||"") + ")")));
+}
+function renderDashModules(r) {
+  const host = document.getElementById("dash-modules"); clear(host);
+  const mods = ((r.modules || {}).modules || []).slice();
+  const running = mods.filter(m => m.running).length;
+  document.getElementById("dash-mod-count").textContent =
+    mods.length ? (running + " of " + mods.length + " running") : "";
+  if (!mods.length) { host.appendChild(muted("No modules.")); return; }
+  mods.sort((a,b) => (b.running?1:0)-(a.running?1:0) || (a.name||"").localeCompare(b.name||""));
+  mods.slice(0, 7).forEach(m => {
+    const row = el("div", "mod-row");
+    row.appendChild(tag(m.side || "both", m.side || "both"));
+    row.appendChild(el("span", "mod-name", m.name || "?"));
+    if (m.transmits) row.appendChild(tag("tx", "tx"));
+    row.appendChild(m.running ? tag("on", "running") : tag("off", "stopped"));
+    host.appendChild(row);
+  });
+  if (mods.length > 7) host.appendChild(el("div", "more", "+ " + (mods.length - 7) + " more"));
+}
+function renderActivity(r) {
+  const host = document.getElementById("activity"); clear(host);
+  const log = (r["engagement.log"] || {}).log;
+  if (!Array.isArray(log)) { host.appendChild(muted("No engagement — open one to record activity.")); return; }
+  if (!log.length) { host.appendChild(muted("No activity logged yet.")); return; }
+  log.slice(-8).reverse().forEach(e => {
+    const row = el("div", "feed-row");
+    row.appendChild(el("div", "feed-time", shortTime(e.ts)));
+    const b = el("div");
+    b.appendChild(el("div", "feed-ev", prettyEvent(e.event)));
+    const meta = metaOf(e);
+    if (meta) b.appendChild(el("div", "feed-meta", meta));
+    row.appendChild(b);
+    host.appendChild(row);
+  });
+}
+function prettyEvent(ev) { return (ev || "event").replace(/[._]/g, " "); }
+function metaOf(e) {
+  const parts = [];
+  for (const k of ["ssid","bssid","module","name","client","username","iface","role","channel"])
+    if (e[k] != null && e[k] !== "") parts.push(k + "=" + e[k]);
+  return parts.slice(0, 3).join("  ");
+}
+function shortTime(ts) {
+  if (!ts) return "";
+  const d = new Date(ts); if (isNaN(d)) return String(ts).slice(11, 19);
+  return d.toTimeString().slice(0, 8);
+}
+function fmtDuration(sec) {
+  sec = Math.round(sec);
+  const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60;
+  return (h ? h+"h " : "") + (h||m ? m+"m " : "") + s + "s";
+}
+
+// --- modules table ---------------------------------------------------------
 function renderModules(r) {
   const host = document.getElementById("modules"); clear(host);
   const mods = (r.modules || {}).modules || [];
   document.getElementById("module-count").textContent =
-    mods.length ? ("(" + mods.filter(m=>m.running).length + " of " + mods.length + " running)") : "";
+    mods.length ? (mods.filter(m=>m.running).length + " of " + mods.length + " running") : "";
   if (!mods.length) { host.appendChild(muted("No modules.")); return; }
   mods.sort((a,b) => (a.name||"").localeCompare(b.name||""));
   const locked = !getToken();
@@ -899,8 +1291,7 @@ function renderModules(r) {
 }
 function moduleButton(m, locked) {
   const running = !!m.running;
-  const b = el("button", "btn " + (running ? "stop" : "start"),
-               running ? "Stop" : "Start");
+  const b = el("button", "btn sm " + (running ? "stop" : "primary"), running ? "Stop" : "Start");
   if (locked) { b.disabled = true; b.title = "unlock to control modules"; }
   else b.addEventListener("click", () => controlModule(m.name, running, b));
   return b;
@@ -908,21 +1299,17 @@ function moduleButton(m, locked) {
 async function controlModule(name, running, btn) {
   const op = running ? "module.stop" : "module.start";
   if (btn) btn.disabled = true;
-  toast((running ? "stopping " : "starting ") + name + "…", "pending");
+  toast((running ? "Stopping " : "Starting ") + name + "…", "pending");
   const r = await api(op, { name });
-  if (r.ok) toast((running ? "stopped " : "started ") + name, "ok");
-  else if (r.auth) { toast("unlock required to control modules", "err");
-    clearToken(); updateLock(); }
+  if (r.ok) toast((running ? "Stopped " : "Started ") + name, "ok");
+  else if (r.auth) { toast("Unlock required to control modules", "err"); clearToken(); updateLock(); }
   else toast(name + ": " + (r.error || "refused"), "err");
   refreshAll();
 }
 
-// --- campaigns (templated automated runs; gated) -------------------------
-// The template <select> is populated once from the open campaigns op; the poll
-// then only updates the run state and the enabled/running controls.
+// --- campaigns -------------------------------------------------------------
 function renderCampaigns(r) {
-  const cmp = r.campaigns || {};
-  const st = cmp.status || {};
+  const cmp = r.campaigns || {}, st = cmp.status || {};
   const sel = document.getElementById("campaign-name");
   if (!campaignReady && (cmp.templates || []).length) {
     cmp.templates.forEach(t => {
@@ -934,51 +1321,44 @@ function renderCampaigns(r) {
   const running = st.state === "running";
   document.getElementById("campaign-state").textContent =
     (!st.state || st.state === "idle") ? ""
-    : "(" + st.state + (st.name ? ": " + st.name : "")
-      + (st.phase ? " — " + st.phase : "") + ")";
+    : st.state + (st.name ? ": " + st.name : "") + (st.phase ? " — " + st.phase : "");
   const locked = !getToken();
   sel.disabled = locked || running;
   document.getElementById("campaign-duration").disabled = locked || running;
   document.getElementById("campaign-start").disabled = locked || running;
   document.getElementById("campaign-stop").disabled = locked || !running;
   document.getElementById("campaign-hint").textContent =
-    locked ? "unlock to run a campaign"
-    : running ? "running — Stop ends the dwell early, then it reports"
-    : "runs the template, then generates the report";
+    locked ? "Unlock to run a campaign."
+    : running ? "Running — Stop ends the dwell early, then it reports."
+    : "Runs the template, then generates the report.";
 }
 async function startCampaign(btn) {
   const name = document.getElementById("campaign-name").value;
-  if (!name) { toast("pick a campaign template", "err"); return; }
+  if (!name) { toast("Pick a campaign template", "err"); return; }
   const d = document.getElementById("campaign-duration").value.trim();
   const args = { name };
   if (d !== "") args.duration = parseInt(d, 10);
   if (btn) btn.disabled = true;
-  toast("starting campaign " + name + "…", "pending");
+  toast("Starting campaign " + name + "…", "pending");
   const r = await api("campaign.start", args);
-  if (r.ok) toast("campaign " + name + " started", "ok");
-  else if (r.auth) { toast("unlock required to run a campaign", "err");
-    clearToken(); updateLock(); }
-  else toast("campaign: " + (r.error || "refused"), "err");
+  if (r.ok) toast("Campaign " + name + " started", "ok");
+  else if (r.auth) { toast("Unlock required to run a campaign", "err"); clearToken(); updateLock(); }
+  else toast("Campaign: " + (r.error || "refused"), "err");
   refreshAll();
 }
 async function stopCampaign(btn) {
   if (btn) btn.disabled = true;
   const r = await api("campaign.stop");
-  if (r.ok) toast("campaign dwell ended", "ok");
-  else if (r.auth) { toast("unlock required", "err"); clearToken(); updateLock(); }
-  else toast("campaign: " + (r.error || "failed"), "err");
+  if (r.ok) toast("Campaign dwell ended", "ok");
+  else if (r.auth) { toast("Unlock required", "err"); clearToken(); updateLock(); }
+  else toast("Campaign: " + (r.error || "failed"), "err");
   refreshAll();
 }
 
-// --- scope (the engagement's allow/deny lists; edits are token-gated) -----
-// The scope arrives inside the engagement reply the page already polls, so it
-// is read with no token. Adding and removing entries goes through scope.add /
-// scope.remove, which the core gates behind the token, exactly like start/stop.
-// The add row is static markup (wired once) so the 2.5s poll never wipes what
-// is being typed; only the chip display below is rebuilt each refresh.
+// --- scope (allow/deny; edits token-gated) ---------------------------------
 function scopeChip(list, kind, value, locked) {
   const chip = el("span", "chip " + list);
-  chip.appendChild(el("span", null, value));          // textContent: XSS-safe
+  chip.appendChild(el("span", null, value));
   const x = el("button", "chip-x", "×");
   if (locked) { x.disabled = true; x.title = "unlock to edit scope"; }
   else { x.title = "remove from " + list;
@@ -988,9 +1368,7 @@ function scopeChip(list, kind, value, locked) {
 }
 function scopeCell(list, kind, entries, locked) {
   const cell = el("div", "scope-cell");
-  if (!entries || !entries.length) {
-    cell.appendChild(el("span", "dim", "—")); return cell;
-  }
+  if (!entries || !entries.length) { cell.appendChild(el("span", "dim", "—")); return cell; }
   entries.forEach(v => cell.appendChild(scopeChip(list, kind, String(v), locked)));
   return cell;
 }
@@ -1001,38 +1379,24 @@ function renderScope(r) {
   const locked = !getToken();
   if (!eng) {
     host.appendChild(muted("No engagement — open one to define what is in scope."));
-    countEl.textContent = "";
-    updateScopeForm(false, locked);
-    return;
+    countEl.textContent = ""; updateScopeForm(false, locked); return;
   }
-  const scope = eng.scope || {};
-  const allow = scope.allow || {}, deny = scope.deny || {};
+  const scope = eng.scope || {}, allow = scope.allow || {}, deny = scope.deny || {};
   let total = 0, allowCount = 0;
-  KINDS.forEach(k => {
-    total += (allow[k] || []).length + (deny[k] || []).length;
-    allowCount += (allow[k] || []).length;
-  });
-  countEl.textContent = total ? ("(" + total + ")") : "";
-  const rows = KINDS.map(k => [
-    el("span", "mono dim", k),
-    scopeCell("allow", k, allow[k], locked),
-    scopeCell("deny", k, deny[k], locked),
-  ]);
+  KINDS.forEach(k => { total += (allow[k]||[]).length + (deny[k]||[]).length; allowCount += (allow[k]||[]).length; });
+  countEl.textContent = total || "";
+  const rows = KINDS.map(k => [ el("span","mono dim",k), scopeCell("allow",k,allow[k],locked), scopeCell("deny",k,deny[k],locked) ]);
   host.appendChild(table(["Kind","Allow","Deny"], rows));
-  if (!allowCount) host.appendChild(el("div", "scope-note",
-    "Allow-list empty — nothing is in scope yet (fail-closed): no module may "
-    + "transmit until a target is allowed."));
+  if (!allowCount) host.appendChild(el("div","scope-note",
+    "Allow-list empty — nothing is in scope yet (fail-closed): no module may transmit until a target is allowed."));
   updateScopeForm(true, locked);
 }
 function updateScopeForm(hasEng, locked) {
   const disabled = !hasEng || locked;
-  ["scope-list","scope-kind","scope-value","scope-add-btn"].forEach(id => {
-    document.getElementById(id).disabled = disabled;
-  });
+  ["scope-list","scope-kind","scope-value","scope-add-btn"].forEach(id => document.getElementById(id).disabled = disabled);
   document.getElementById("scope-hint").textContent =
-    !hasEng ? "open an engagement to edit its scope"
-    : locked ? "unlock to edit scope"
-    : "deny wins; an empty allow-list is in scope of nothing";
+    !hasEng ? "Open an engagement to edit its scope."
+    : locked ? "Unlock to edit scope." : "Deny wins; an empty allow-list is in scope of nothing.";
 }
 function updateScopePlaceholder() {
   const kind = document.getElementById("scope-kind").value;
@@ -1043,53 +1407,39 @@ function scopeAdd() {
   const kind = document.getElementById("scope-kind").value;
   const input = document.getElementById("scope-value");
   const value = input.value.trim();
-  if (!value) { toast("enter a value to add", "err"); input.focus(); return; }
+  if (!value) { toast("Enter a value to add", "err"); input.focus(); return; }
   input.value = "";
   scopeControl("add", list, kind, value, document.getElementById("scope-add-btn"));
 }
 async function scopeControl(verb, list, kind, value, btn) {
   const op = verb === "add" ? "scope.add" : "scope.remove";
   if (btn) btn.disabled = true;
-  toast((verb === "add" ? "adding " : "removing ") + list + " " + kind
-        + " " + value + "…", "pending");
+  toast((verb==="add"?"Adding ":"Removing ") + list + " " + kind + " " + value + "…", "pending");
   const r = await api(op, { list, kind, value });
-  if (r.ok) toast((verb === "add" ? "added " : "removed ") + list + " "
-                  + kind + " " + value, "ok");
-  else if (r.auth) { toast("unlock required to edit scope", "err");
-    clearToken(); updateLock(); }
-  else toast("scope: " + (r.error || "refused"), "err");
+  if (r.ok) toast((verb==="add"?"Added ":"Removed ") + list + " " + kind + " " + value, "ok");
+  else if (r.auth) { toast("Unlock required to edit scope", "err"); clearToken(); updateLock(); }
+  else toast("Scope: " + (r.error || "refused"), "err");
   refreshAll();
 }
 
-// --- portal page editor (title + message; saved via module.configure) -----
-// Like the scope add row, the fields are static markup: the poll must not wipe
-// what is being typed, so the inputs are populated once from the portal status
-// and thereafter owned by the operator (Revert re-reads the saved values). Only
-// title + message are editable (the rest of the sign-in page is fixed); both go
-// in as text, and the preview mirrors the page portal.py serves. The core keeps
-// configure to a stopped portal, so Save is disabled while it is running.
+// --- portal page editor ----------------------------------------------------
 function updatePortalPreview() {
   document.getElementById("pv-title").textContent =
     document.getElementById("portal-title").value || "Wi-Fi Login";
   document.getElementById("pv-message").textContent =
-    document.getElementById("portal-message").value
-    || "Sign in to connect to the internet.";
+    document.getElementById("portal-message").value || "Sign in to connect to the internet.";
 }
 function updatePortalForm(locked, running, available) {
   const editable = available && !locked;
-  const title = document.getElementById("portal-title");
-  const message = document.getElementById("portal-message");
+  const title = document.getElementById("portal-title"), message = document.getElementById("portal-message");
   title.disabled = message.disabled = !editable;
   document.getElementById("portal-revert").disabled = !editable;
   document.getElementById("portal-save").disabled = !editable || running;
-  const hint = document.getElementById("portal-hint");
-  const note = document.getElementById("portal-note");
-  if (!available) { hint.textContent = ""; note.textContent = "portal unavailable."; return; }
-  hint.textContent = locked ? "unlock to edit the portal page"
-    : "served to the next client that lands on the portal";
+  const hint = document.getElementById("portal-hint"), note = document.getElementById("portal-note");
+  if (!available) { hint.textContent = ""; note.textContent = "Portal unavailable."; return; }
+  hint.textContent = locked ? "Unlock to edit the portal page." : "Served to the next client that lands on the portal.";
   note.textContent = (!locked && running)
-    ? "The portal is running — stop it to save changes (it configures before it starts)."
-    : "";
+    ? "The portal is running — stop it to save changes (it configures before it starts)." : "";
 }
 function renderPortal(r) {
   const pr = r.portal || {};
@@ -1100,38 +1450,34 @@ function renderPortal(r) {
   if (!portalReady) {
     document.getElementById("portal-title").value = portalBaseline.title;
     document.getElementById("portal-message").value = portalBaseline.message;
-    updatePortalPreview();
-    portalReady = true;
+    updatePortalPreview(); portalReady = true;
   }
   updatePortalForm(locked, !!st.running, true);
 }
 function revertPortal() {
   document.getElementById("portal-title").value = portalBaseline.title || "";
   document.getElementById("portal-message").value = portalBaseline.message || "";
-  updatePortalPreview();
-  toast("reverted to the saved page", "ok");
+  updatePortalPreview(); toast("Reverted to the saved page", "ok");
 }
 async function savePortal(btn) {
   const title = document.getElementById("portal-title").value;
   const message = document.getElementById("portal-message").value;
   if (btn) btn.disabled = true;
-  toast("saving the portal page…", "pending");
+  toast("Saving the portal page…", "pending");
   const r = await api("module.configure", { name:"portal", title, message });
-  if (r.ok) { toast("portal page saved", "ok"); portalBaseline = { title, message }; }
-  else if (r.auth) { toast("unlock required to edit the portal", "err");
-    clearToken(); updateLock(); }
-  else toast("portal: " + (r.error || "refused"), "err");
+  if (r.ok) { toast("Portal page saved", "ok"); portalBaseline = { title, message }; }
+  else if (r.auth) { toast("Unlock required to edit the portal", "err"); clearToken(); updateLock(); }
+  else toast("Portal: " + (r.error || "refused"), "err");
   refreshAll();
 }
 
-// --- recon tables ---------------------------------------------------------
+// --- recon tables ----------------------------------------------------------
 function renderAPs(r) {
   const host = document.getElementById("aps"); clear(host);
   const rec = r.recon || {};
-  if (rec.ok === false) { host.appendChild(muted(rec.error || "recon unavailable"));
-    document.getElementById("ap-count").textContent=""; return; }
+  if (rec.ok === false) { host.appendChild(muted(rec.error || "recon unavailable")); document.getElementById("ap-count").textContent=""; return; }
   const aps = rec.access_points || [];
-  document.getElementById("ap-count").textContent = aps.length ? ("(" + aps.length + ")") : "";
+  document.getElementById("ap-count").textContent = aps.length || "";
   if (!aps.length) { host.appendChild(muted("No access points seen yet.")); return; }
   aps.sort((a,b) => (a.ssid||"￿").localeCompare(b.ssid||"￿"));
   const rows = aps.map(a => {
@@ -1139,22 +1485,18 @@ function renderAPs(r) {
     const sec = a.suite || a.security || "?";
     const secCell = el("span");
     secCell.appendChild(document.createTextNode(sec));
-    if (a.transition) { secCell.appendChild(document.createTextNode(" "));
-      secCell.appendChild(el("span", "sev medium", "downgrade")); }
-    return [ ssidCell, {text:a.bssid||"?", cls:"mono dim"},
-      a.channel != null ? a.channel : "—",
-      {text:a.band||"", cls:"dim"}, secCell,
-      {text:(a.signal!=null? a.signal+" dBm":""), cls:"mono dim"} ];
+    if (a.transition) secCell.appendChild(el("span", "sev medium", "downgrade"));
+    return [ ssidCell, {text:a.bssid||"?", cls:"mono dim"}, a.channel != null ? a.channel : "—",
+      {text:a.band||"", cls:"dim"}, secCell, {text:(a.signal!=null? a.signal+" dBm":""), cls:"mono dim"} ];
   });
   host.appendChild(table(["SSID","BSSID","Ch","Band","Security","Signal"], rows));
 }
 function renderStations(r) {
   const host = document.getElementById("stations"); clear(host);
   const rec = r.recon || {};
-  if (rec.ok === false) { host.appendChild(muted(rec.error || "recon unavailable"));
-    document.getElementById("sta-count").textContent=""; return; }
+  if (rec.ok === false) { host.appendChild(muted(rec.error || "recon unavailable")); document.getElementById("sta-count").textContent=""; return; }
   const sta = rec.stations || [];
-  document.getElementById("sta-count").textContent = sta.length ? ("(" + sta.length + ")") : "";
+  document.getElementById("sta-count").textContent = sta.length || "";
   if (!sta.length) { host.appendChild(muted("No stations seen yet.")); return; }
   sta.sort((a,b) => (a.mac||"").localeCompare(b.mac||""));
   const rows = sta.map(s => {
@@ -1162,13 +1504,13 @@ function renderStations(r) {
     if (s.associated) act = el("span", null, "→ " + s.associated);
     else if ((s.probes||[]).length) act = el("span", "dim", "probing " + s.probes.join(", "));
     else act = el("span", "dim", "—");
-    return [ {text:s.mac||"?", cls:"mono"}, {text:s.name||"", cls:"dim"},
-      act, {text:(s.signal!=null? s.signal+" dBm":""), cls:"mono dim"} ];
+    return [ {text:s.mac||"?", cls:"mono"}, {text:s.name||"", cls:"dim"}, act,
+      {text:(s.signal!=null? s.signal+" dBm":""), cls:"mono dim"} ];
   });
   host.appendChild(table(["Station","Name","Activity","Signal"], rows));
 }
 
-// --- captures (by content hash, never the plaintext) ---------------------
+// --- captures --------------------------------------------------------------
 function capGroup(title, items, mapper) {
   if (!items || !items.length) return null;
   const g = el("div", "cap-group");
@@ -1178,30 +1520,20 @@ function capGroup(title, items, mapper) {
 }
 function renderCaptures(r) {
   const host = document.getElementById("captures"); clear(host);
-  const cap = (r.capture || {}).captures || [];
-  const portal = (r.portal || {}).captures || [];
-  const eap = (r.eviltwin || {}).captures || [];
+  const cap = (r.capture || {}).captures || [], portal = (r.portal || {}).captures || [], eap = (r.eviltwin || {}).captures || [];
   const total = cap.length + portal.length + eap.length;
-  document.getElementById("cap-count").textContent = total ? ("(" + total + ")") : "";
+  document.getElementById("cap-count").textContent = total || "";
   if (!total) { host.appendChild(muted("No captures yet.")); return; }
-  const groups = [
-    capGroup("Handshakes / PMKIDs", cap, { headers:["Kind","Network","Hash"],
-      row:c => [ c.kind || "?", c.essid || c.ap || "?",
-                 {text:(c.hash||"").slice(0,16), cls:"mono dim"} ] }),
+  [ capGroup("Handshakes / PMKIDs", cap, { headers:["Kind","Network","Hash"],
+      row:c => [ c.kind || "?", c.essid || c.ap || "?", {text:(c.hash||"").slice(0,16), cls:"mono dim"} ] }),
     capGroup("Captive-portal logins", portal, { headers:["Username","Hash"],
       row:c => [ c.username || "?", {text:(c.hash||"").slice(0,16), cls:"mono dim"} ] }),
     capGroup("Enterprise (EAP) credentials", eap, { headers:["Username","Network","Hash"],
-      row:c => [ c.username || "?", c.essid || "?",
-                 {text:(c.hash||"").slice(0,16), cls:"mono dim"} ] }),
-  ].filter(Boolean);
-  groups.forEach(g => host.appendChild(g));
+      row:c => [ c.username || "?", c.essid || "?", {text:(c.hash||"").slice(0,16), cls:"mono dim"} ] }),
+  ].filter(Boolean).forEach(g => host.appendChild(g));
 }
 
-// --- report (the client deliverable, built by the core from the log) ------
-// engagement.report is an open op: it assembles the engagement, its log and the
-// captures (all already readable) into a structured report + a Markdown render.
-// Built on demand (a button, not the poll); shown as text and offered as a .md
-// download. No token — it is the same data the dashboard already shows.
+// --- report ----------------------------------------------------------------
 function renderReport(r) {
   const eng = (r.engagement || {}).engagement;
   const locked = !getToken();
@@ -1209,124 +1541,302 @@ function renderReport(r) {
   document.getElementById("deliver-btn").disabled = locked || !eng;
   document.getElementById("deliver-url").disabled = locked || !eng;
   document.getElementById("deliver-hint").textContent =
-    !eng ? "open an engagement to deliver its report"
-    : locked ? "unlock to deliver the report to a URL"
-    : "POST the report to your collector";
-  if (!eng && !reportMarkdown)
-    document.getElementById("report-hint").textContent =
-      "open an engagement to generate its report";
+    !eng ? "Open an engagement to deliver its report."
+    : locked ? "Unlock to deliver the report to a URL." : "POST the report to your collector.";
+  if (!eng && !reportMarkdown) document.getElementById("report-hint").textContent = "Open an engagement to generate its report.";
 }
 async function deliverReport(btn) {
   const url = document.getElementById("deliver-url").value.trim();
-  if (!url) { toast("enter a collector URL", "err"); return; }
+  if (!url) { toast("Enter a collector URL", "err"); return; }
   if (btn) btn.disabled = true;
-  toast("delivering the report…", "pending");
+  toast("Delivering the report…", "pending");
   const r = await api("engagement.deliver", { url });
   if (btn) btn.disabled = false;
-  if (r.ok) toast("delivered — HTTP " + r.status + " (" + r.bytes + " bytes)", "ok");
-  else if (r.auth) { toast("unlock required to deliver", "err"); clearToken(); updateLock(); }
-  else toast("deliver: " + (r.error || "failed"), "err");
+  if (r.ok) toast("Delivered — HTTP " + r.status + " (" + r.bytes + " bytes)", "ok");
+  else if (r.auth) { toast("Unlock required to deliver", "err"); clearToken(); updateLock(); }
+  else toast("Deliver: " + (r.error || "failed"), "err");
 }
 async function generateReport(btn) {
   if (btn) btn.disabled = true;
-  document.getElementById("report-hint").textContent = "building the report…";
+  document.getElementById("report-hint").textContent = "Building the report…";
   const r = await api("engagement.report");
   if (btn) btn.disabled = false;
-  if (!r || r.ok !== true) {
-    document.getElementById("report-hint").textContent =
-      (r && r.error) ? r.error : "could not build the report";
-    return;
-  }
+  if (!r || r.ok !== true) { document.getElementById("report-hint").textContent = (r && r.error) ? r.error : "Could not build the report"; return; }
   reportMarkdown = r.markdown || "";
   reportName = ((r.report || {}).engagement || {}).id || "engagement";
   const pre = document.getElementById("report-pre");
-  pre.textContent = reportMarkdown;            // text, never markup
-  pre.hidden = !reportMarkdown;
+  pre.textContent = reportMarkdown; pre.hidden = !reportMarkdown;
   document.getElementById("report-download").disabled = !reportMarkdown;
   document.getElementById("report-copy").disabled = !reportMarkdown;
   const g = (r.report || {}).generated || "";
-  document.getElementById("report-hint").textContent =
-    "generated" + (g ? " " + g : "") + " — download or copy the Markdown";
+  document.getElementById("report-hint").textContent = "Generated" + (g ? " " + g : "") + " — download or copy the Markdown.";
 }
 function downloadReport() {
   if (!reportMarkdown) return;
-  const blob = new Blob([reportMarkdown], { type: "text/markdown" });
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(new Blob([reportMarkdown], { type: "text/markdown" }));
   const a = el("a"); a.href = url; a.download = reportName + "-report.md";
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast("report downloaded", "ok");
+  setTimeout(() => URL.revokeObjectURL(url), 1000); toast("Report downloaded", "ok");
 }
 async function copyReport() {
   if (!reportMarkdown) return;
-  try { await navigator.clipboard.writeText(reportMarkdown); toast("report copied", "ok"); }
-  catch (e) { toast("copy unavailable — select the text to copy", "err"); }
+  try { await navigator.clipboard.writeText(reportMarkdown); toast("Report copied", "ok"); }
+  catch (e) { toast("Copy unavailable — select the text to copy", "err"); }
 }
-
-// WiGLE CSV export of the recon survey (open op; the position geotags it).
 async function wigleDownload(btn) {
   if (btn) btn.disabled = true;
-  const hint = document.getElementById("wigle-hint");
-  hint.textContent = "building…";
+  const hint = document.getElementById("wigle-hint"); hint.textContent = "Building…";
   const r = await api("wigle");
   if (btn) btn.disabled = false;
-  if (!r || r.ok !== true || !r.csv) {
-    hint.textContent = (r && r.error) ? r.error : "could not export"; return;
-  }
-  const blob = new Blob([r.csv], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
+  if (!r || r.ok !== true || !r.csv) { hint.textContent = (r && r.error) ? r.error : "Could not export"; return; }
+  const url = URL.createObjectURL(new Blob([r.csv], { type: "text/csv" }));
   const a = el("a"); a.href = url; a.download = "pomegranate-survey.wigle.csv";
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  hint.textContent = (r.count || 0) + " APs exported";
-  toast("WiGLE CSV downloaded", "ok");
+  hint.textContent = (r.count || 0) + " APs exported"; toast("WiGLE CSV downloaded", "ok");
 }
 
-// --- the refresh loop -----------------------------------------------------
+// --- settings --------------------------------------------------------------
+const SET_ROLES = [["unset","Unset"],["uplink","Uplink"],["management","Management"],["audit","Audit"],["target","Target"],["off","Off"]];
+let settingsData = {};
+let settingsLoaded = false;
+
+async function loadSettings(force) {
+  if (settingsLoaded && !force) { renderSettings(); return; }
+  const ops = ["interfaces","uplink","firewall","plugins","c2","engagement","engagement.terms","status"];
+  const res = await Promise.all(ops.map(o => api(o)));
+  ops.forEach((o,i) => settingsData[o] = res[i]);
+  settingsLoaded = true; renderSettings();
+}
+function renderSettings() {
+  const locked = !getToken();
+  renderAccess();
+  renderEngagementSet(settingsData["engagement"] || {});
+  renderTerms(settingsData["engagement.terms"] || {});
+  renderInterfaces(settingsData["interfaces"] || {}, locked);
+  renderUplinkSet(settingsData["uplink"] || {});
+  renderFirewallSet(settingsData["firewall"] || {});
+  renderFleet(settingsData["c2"] || {}, locked);
+  renderPlugins(settingsData["plugins"] || {});
+  renderAbout(settingsData["status"] || {});
+}
+function renderAccess() {
+  const host = document.getElementById("set-access"); clear(host);
+  const unlocked = !!getToken();
+  host.appendChild(kvRow("State", stat(unlocked ? "ok" : "", unlocked ? "Unlocked — controls enabled" : "Read-only")));
+  document.getElementById("set-access-btn").textContent = unlocked ? "Lock" : "Unlock";
+}
+function renderEngagementSet(reply) {
+  const host = document.getElementById("set-engagement"); clear(host);
+  const e = reply.engagement;
+  if (!e) { host.appendChild(muted("No engagement — open one on the device with pomctl setup.")); return; }
+  host.appendChild(kvRow("Name", el("span", "strong", e.name || "?")));
+  if (e.operator) host.appendChild(kvRow("Operator", e.operator));
+  if (e.client) host.appendChild(kvRow("Client", e.client));
+  if (e.authorization) host.appendChild(kvRow("Authorization", el("span","mono", e.authorization)));
+  host.appendChild(kvRow("Transmit", reply.can_transmit ? stat("ok","May transmit") : stat("warn", reply.reason || "Read-only")));
+  if (e.opened) host.appendChild(kvRow("Opened", el("span","mono", String(e.opened).replace("T"," ").slice(0,19))));
+  if (e.ends) host.appendChild(kvRow("Ends", el("span","mono", String(e.ends).replace("T"," ").slice(0,19))));
+  const aff = e.affirmation;
+  host.appendChild(kvRow("Affirmation", aff
+    ? stat("ok", "Affirmed by " + (aff.operator||"?") + " (terms " + (aff.terms_version||"?") + ")")
+    : stat("warn", "Not yet affirmed")));
+}
+function renderTerms(reply) {
+  document.getElementById("set-terms").textContent = reply.terms || "Terms unavailable.";
+  document.getElementById("set-terms-ver").textContent = reply.terms_version ? ("Version " + reply.terms_version) : "";
+}
+function roleControl(name, role, locked) {
+  const sel = el("select");
+  SET_ROLES.forEach(([v,l]) => { const o = el("option", null, l); o.value = v; if (v === (role || "unset")) o.selected = true; sel.appendChild(o); });
+  sel.disabled = locked || name === "lo";
+  sel.addEventListener("change", () => setRole(name, sel.value, sel));
+  const wrap = el("div", "role-ctl"); wrap.appendChild(sel); return wrap;
+}
+function renderInterfaces(reply, locked) {
+  const host = document.getElementById("set-interfaces"); clear(host);
+  const ifaces = reply.interfaces || [];
+  document.getElementById("set-iface-count").textContent = ifaces.length || "";
+  document.getElementById("set-iface-hint").textContent = locked ? "Unlock to change roles." : "Changing a role re-zones the firewall and re-plans the uplink.";
+  if (!ifaces.length) { host.appendChild(muted("No interfaces discovered.")); return; }
+  const rows = ifaces.map(i => [
+    el("span","mono", i.name || "?"),
+    {text:i.kind || "", cls:"dim"},
+    {text:i.mac || "—", cls:"mono dim"},
+    stat(i.up ? "ok" : "", i.operstate || (i.up ? "up" : "down")),
+    roleControl(i.name, i.role, locked),
+  ]);
+  host.appendChild(table(["Interface","Kind","MAC","State","Role"], rows));
+}
+async function setRole(iface, role, sel) {
+  if (sel) sel.disabled = true;
+  toast("Setting " + iface + " → " + role + "…", "pending");
+  const r = await api("set-role", { iface, role });
+  if (r.ok) toast(iface + " is now " + r.role, "ok");
+  else if (r.auth) { toast("Unlock required to change roles", "err"); clearToken(); updateLock(); }
+  else toast("Role: " + (r.error || "refused"), "err");
+  loadSettings(true); refreshAll();
+}
+function renderUplinkSet(reply) {
+  const host = document.getElementById("set-uplink"); clear(host);
+  if (reply.available === false) { host.appendChild(muted("ip tooling absent — uplink management unavailable.")); return; }
+  host.appendChild(kvRow("Forwarding", reply.forward ? stat("ok","On") : stat("warn","Off")));
+  host.appendChild(kvRow("Active uplink", reply.active ? el("span","mono", reply.active) : stat("bad","None")));
+  if (reply.selected) host.appendChild(kvRow("Egress", el("span","mono", reply.selected)));
+  const ups = reply.uplinks || [];
+  if (ups.length) {
+    const rows = ups.map(u => [ el("span","mono",u.name), {text:u.kind||"",cls:"dim"},
+      u.live ? stat("ok","live") : stat("bad","down"), {text:u.metric!=null?String(u.metric):"",cls:"mono dim"} ]);
+    const t = table(["Interface","Kind","Link","Metric"], rows);
+    const wrap = el("div","sub-table"); wrap.appendChild(el("div","sub-head","Uplinks by preference")); wrap.appendChild(t);
+    host.appendChild(wrap);
+  } else host.appendChild(el("div","more","No interface has the uplink role."));
+}
+function renderFirewallSet(reply) {
+  const host = document.getElementById("set-firewall"); clear(host);
+  if (reply.available === false) { host.appendChild(muted("nftables absent — firewall unavailable.")); return; }
+  host.appendChild(kvRow("Status", reply.applied ? stat("ok","Zone policy applied") : stat("warn", reply.error || "Not applied")));
+  const zones = reply.zones || {};
+  const names = Object.keys(zones);
+  if (names.length) {
+    const rows = names.map(z => [ el("span","strong",z),
+      (zones[z]||[]).length ? el("span","mono", zones[z].join(", ")) : {text:"—",cls:"dim"} ]);
+    const wrap = el("div","sub-table"); wrap.appendChild(el("div","sub-head","Zones")); wrap.appendChild(table(["Zone","Interfaces"], rows));
+    host.appendChild(wrap);
+  }
+  if (reply.ruleset) {
+    const d = el("details","ruleset"); d.appendChild(el("summary",null,"nftables ruleset"));
+    d.appendChild(el("pre","report-pre", reply.ruleset)); host.appendChild(d);
+  }
+}
+function renderFleet(reply, locked) {
+  const host = document.getElementById("set-fleet"); clear(host);
+  if (reply.enrolled) {
+    host.appendChild(kvRow("Status", stat("ok","Enrolled")));
+    if (reply.url) host.appendChild(kvRow("Server", el("span","mono", reply.url)));
+    if (reply.device) host.appendChild(kvRow("Device", el("span","mono", reply.device)));
+    if (reply.interval) host.appendChild(kvRow("Interval", reply.interval + "s"));
+    host.appendChild(kvRow("Last check-in", reply.last_checkin ? new Date(reply.last_checkin*1000).toTimeString().slice(0,8) : stat("warn","never")));
+    if (reply.last_error) host.appendChild(kvRow("Last error", el("span","err-text", reply.last_error)));
+    const foot = el("div","panel-foot");
+    const btn = el("button","btn danger","Stop checking in");
+    btn.disabled = locked; if (locked) btn.title = "unlock to change fleet enrolment";
+    btn.addEventListener("click", () => fleetUnenroll(btn));
+    foot.appendChild(el("span","hint", locked ? "Unlock to change fleet enrolment." : "The device reports status to your server on an interval."));
+    const sp = el("span","spacer"); foot.appendChild(sp); foot.appendChild(btn);
+    host.appendChild(foot);
+    return;
+  }
+  host.appendChild(kvRow("Status", stat("", "Not enrolled")));
+  const body = el("div"); body.style.padding = "16px";
+  const grid = el("div","form-grid");
+  const fUrl = labeledInput("Server URL", "https://c2.example/checkin");
+  const fDev = labeledInput("Device name", "pomegranate");
+  const fSec = labeledInput("Enrolment secret", "shared secret", "password");
+  const fInt = labeledInput("Interval (seconds)", "60", "number");
+  grid.appendChild(fUrl.field); grid.appendChild(fDev.field); grid.appendChild(fSec.field); grid.appendChild(fInt.field);
+  body.appendChild(grid);
+  const actions = el("div"); actions.style.marginTop = "14px";
+  const btn = el("button","btn primary","Enrol");
+  btn.disabled = locked; if (locked) btn.title = "unlock to enrol";
+  btn.addEventListener("click", () => fleetEnroll(fUrl.input.value, fDev.input.value, fSec.input.value, fInt.input.value, btn));
+  actions.appendChild(btn);
+  body.appendChild(actions);
+  host.appendChild(body);
+}
+function labeledInput(label, placeholder, type) {
+  const field = el("label","field");
+  field.appendChild(el("span", null, label));
+  const input = el("input"); input.placeholder = placeholder || ""; if (type) input.type = type;
+  field.appendChild(input); return { field, input };
+}
+async function fleetEnroll(url, device, secret, interval, btn) {
+  if (!url || !secret) { toast("Server URL and secret are required", "err"); return; }
+  if (btn) btn.disabled = true;
+  toast("Enrolling…", "pending");
+  const args = { url, device: device || undefined, secret };
+  if (interval) args.interval = parseInt(interval, 10);
+  const r = await api("c2.enroll", args);
+  if (r.ok) toast("Enrolled", "ok");
+  else if (r.auth) { toast("Unlock required to enrol", "err"); clearToken(); updateLock(); }
+  else toast("Fleet: " + (r.error || "refused"), "err");
+  loadSettings(true);
+}
+async function fleetUnenroll(btn) {
+  if (btn) btn.disabled = true;
+  const r = await api("c2.unenroll");
+  if (r.ok) toast("Stopped checking in", "ok");
+  else if (r.auth) { toast("Unlock required", "err"); clearToken(); updateLock(); }
+  else toast("Fleet: " + (r.error || "failed"), "err");
+  loadSettings(true);
+}
+function renderPlugins(reply) {
+  const host = document.getElementById("set-plugins"); clear(host);
+  const loaded = reply.loaded || [], errors = reply.errors || [];
+  document.getElementById("set-plugin-count").textContent = loaded.length || "";
+  if (reply.dir) host.appendChild(kvRow("Directory", el("span","mono", reply.dir)));
+  if (!loaded.length && !errors.length) { host.appendChild(el("div","more","No plugins installed.")); return; }
+  if (loaded.length) {
+    const rows = loaded.map(p => [ el("span","mono", p.file), (p.registered||[]).length ? el("span","mono", p.registered.join(", ")) : {text:"— nothing registered", cls:"dim"} ]);
+    const w = el("div","sub-table"); w.appendChild(el("div","sub-head","Loaded")); w.appendChild(table(["File","Registered modules"], rows)); host.appendChild(w);
+  }
+  if (errors.length) {
+    const rows = errors.map(e => [ el("span","mono", e.file), el("span","err-text", e.error) ]);
+    const w = el("div","sub-table"); w.appendChild(el("div","sub-head","Errors")); w.appendChild(table(["File","Error"], rows)); host.appendChild(w);
+  }
+}
+function renderAbout(s) {
+  const host = document.getElementById("set-about"); clear(host);
+  host.appendChild(kvRow("Version", el("span","mono", s.version || "?")));
+  if (s.pid != null) host.appendChild(kvRow("PID", el("span","mono", String(s.pid))));
+  if (s.uptime != null) host.appendChild(kvRow("Uptime", fmtDuration(s.uptime)));
+  if (s.sock) host.appendChild(kvRow("API socket", el("span","mono", s.sock)));
+  if (s.state_dir) host.appendChild(kvRow("State directory", el("span","mono", s.state_dir)));
+  if (s.http) host.appendChild(kvRow("Management HTTP", (s.http||[]).length ? el("span","mono", s.http.join(", ")) : stat("warn","none")));
+  if (s.position) host.appendChild(kvRow("Position", el("span","mono", s.position.lat.toFixed(5) + ", " + s.position.lon.toFixed(5) + " (" + (s.position.source||"") + ")")));
+}
+
+// --- the refresh loop ------------------------------------------------------
+function navCounts(r) {
+  const nd = document.getElementById("nav-count-dashboard");
+  const t = findings(r).length; nd.textContent = t || ""; nd.classList.toggle("alert", t > 0);
+  const rec = r.recon || {};
+  document.getElementById("nav-count-recon").textContent = (rec.status||{}).scanning ? ((rec.access_points||[]).length || "") : "";
+  document.getElementById("nav-count-modules").textContent = ((r.modules||{}).modules||[]).filter(m=>m.running).length || "";
+  document.getElementById("nav-count-captures").textContent = capturesTotal(r) || "";
+}
 function render(r) {
-  setStatus(r.status);
-  renderEngagement(r.engagement || {});
-  renderCards(r);
-  renderThreats(r);
-  renderModules(r);
-  renderCampaigns(r);
-  renderScope(r);
-  renderPortal(r);
-  renderAPs(r);
-  renderStations(r);
-  renderCaptures(r);
-  renderReport(r);
+  setStatus(r.status); renderEngagement(r.engagement || {}); renderCards(r);
+  renderThreats(r); renderSystem(r); renderDashModules(r); renderActivity(r);
+  renderModules(r); renderCampaigns(r); renderScope(r); renderPortal(r);
+  renderAPs(r); renderStations(r); renderCaptures(r); renderReport(r); navCounts(r);
   lastUpdate = Date.now();
 }
 async function refreshAll() {
   const results = await Promise.all(OPS.map(op => api(op)));
-  const r = {}; OPS.forEach((op, i) => r[op] = results[i]);
-  render(r);
+  const r = {}; OPS.forEach((op, i) => r[op] = results[i]); render(r);
 }
-async function loop() {
-  await refreshAll();
-  setTimeout(loop, REFRESH_MS);
-}
+async function loop() { await refreshAll(); setTimeout(loop, REFRESH_MS); }
 function tickUpdated() {
   const n = document.getElementById("updated");
   if (!lastUpdate) { n.textContent = "—"; return; }
   const s = Math.round((Date.now() - lastUpdate) / 1000);
   n.textContent = s <= 1 ? "just now" : (s + "s ago");
 }
-// --- the lock / unlock control -------------------------------------------
+
+// --- lock / unlock ---------------------------------------------------------
 function updateLock() {
   const unlocked = !!getToken();
   const lock = document.getElementById("lock");
   lock.className = "pill lock" + (unlocked ? " open" : "");
-  document.getElementById("lock-text").textContent = unlocked ? "unlocked" : "read-only";
-  lock.title = unlocked ? "controls enabled (token held in this tab)"
-                        : "read-only until unlocked";
+  document.getElementById("lock-text").textContent = unlocked ? "Unlocked" : "Read-only";
+  lock.title = unlocked ? "Controls enabled (token held in this tab)" : "Read-only until unlocked";
   document.getElementById("unlock").textContent = unlocked ? "Lock" : "Unlock";
+  if (settingsLoaded) renderSettings();
 }
 function onUnlockClick() {
-  if (getToken()) {                        // unlocked -> lock
-    clearToken(); updateLock(); toast("locked", "ok"); refreshAll();
-  } else {                                 // locked -> reveal the token bar
+  if (getToken()) { clearToken(); updateLock(); toast("Locked", "ok"); refreshAll(); }
+  else {
     document.getElementById("tokenbar").classList.add("show");
     document.getElementById("token-msg").textContent = "";
     document.getElementById("token-input").focus();
@@ -1337,56 +1847,52 @@ function closeTokenbar() {
   document.getElementById("token-input").value = "";
 }
 async function saveToken() {
-  const input = document.getElementById("token-input");
-  const msg = document.getElementById("token-msg");
+  const input = document.getElementById("token-input"), msg = document.getElementById("token-msg");
   const v = input.value.trim();
-  if (!v) { msg.textContent = "enter a token"; return; }
+  if (!v) { msg.textContent = "Enter a token"; return; }
   setToken(v);
-  const r = await api("token");            // gated: ok only if the token is valid
-  if (r && r.ok) {
-    input.value = "";
-    document.getElementById("tokenbar").classList.remove("show");
-    updateLock(); toast("unlocked — module controls enabled", "ok");
-    refreshAll();
-  } else {
-    clearToken(); updateLock();
-    msg.textContent = (r && r.auth) ? "token not accepted"
-                      : ((r && r.error) || "could not reach the core");
-  }
+  const r = await api("token");
+  if (r && r.ok) { input.value = ""; closeTokenbar(); updateLock(); toast("Unlocked — module controls enabled", "ok"); refreshAll(); }
+  else { clearToken(); updateLock(); msg.textContent = (r && r.auth) ? "Token not accepted" : ((r && r.error) || "Could not reach the core"); }
 }
 
-// --- client-side routing: one view at a time (sidebar nav + URL hash) -----
-// Pages are shown/hidden here, not fetched: the self-contained page is still one
-// document (offline device), the nav is <a href="#view"> so the hash drives it,
-// and every view's content keeps rendering from the same poll by its element id.
+// --- client-side routing ---------------------------------------------------
 const VIEW_TITLE = { dashboard:"Dashboard", recon:"Recon", modules:"Modules",
   captures:"Captures", campaigns:"Campaigns", portal:"Portal page",
   scope:"Scope", report:"Report", settings:"Settings" };
 function showView(name) {
   if (!VIEW_TITLE[name]) name = "dashboard";
-  document.querySelectorAll(".view").forEach((v) =>
-    v.classList.toggle("active", v.dataset.view === name));
-  document.querySelectorAll(".nav-item").forEach((a) =>
-    a.classList.toggle("on", a.dataset.view === name));
-  const t = document.getElementById("page-title");
-  if (t) t.textContent = VIEW_TITLE[name];
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.dataset.view === name));
+  document.querySelectorAll(".nav-item").forEach(a => a.classList.toggle("on", a.dataset.view === name));
+  document.getElementById("page-title").textContent = VIEW_TITLE[name];
 }
-function routeFromHash() { showView((location.hash || "").replace(/^#/, "")); }
-window.addEventListener("hashchange", routeFromHash);
+function showSub(sub) {
+  const panes = document.querySelectorAll("#view-settings .set-pane[data-sub]");
+  let found = false;
+  panes.forEach(p => { const on = p.dataset.sub === sub; p.classList.toggle("on", on); found = found || on; });
+  if (!found) { sub = "general"; panes.forEach(p => p.classList.toggle("on", p.dataset.sub === "general")); }
+  document.querySelectorAll("#set-tabs .tab").forEach(t => t.classList.toggle("on", t.dataset.sub === sub));
+}
+function routeFromHash() {
+  const h = (location.hash || "").replace(/^#/, "");
+  const slash = h.indexOf("/");
+  const view = (slash >= 0 ? h.slice(0, slash) : h) || "dashboard";
+  showView(view);
+  if (view === "settings") { showSub(slash >= 0 ? h.slice(slash + 1) : "general"); loadSettings(); }
+}
 
+// --- init ------------------------------------------------------------------
+applyTheme(themePref());
 document.getElementById("refresh").addEventListener("click", refreshAll);
 document.getElementById("unlock").addEventListener("click", onUnlockClick);
+document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
 document.getElementById("token-save").addEventListener("click", saveToken);
 document.getElementById("token-cancel").addEventListener("click", closeTokenbar);
-document.getElementById("token-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") saveToken();
-  else if (e.key === "Escape") closeTokenbar();
-});
+document.getElementById("token-input").addEventListener("keydown", e => { if (e.key === "Enter") saveToken(); else if (e.key === "Escape") closeTokenbar(); });
+document.getElementById("tokenbar").addEventListener("click", e => { if (e.target.id === "tokenbar") closeTokenbar(); });
 document.getElementById("scope-add-btn").addEventListener("click", scopeAdd);
 document.getElementById("scope-kind").addEventListener("change", updateScopePlaceholder);
-document.getElementById("scope-value").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") scopeAdd();
-});
+document.getElementById("scope-value").addEventListener("keydown", e => { if (e.key === "Enter") scopeAdd(); });
 document.getElementById("portal-save").addEventListener("click", function () { savePortal(this); });
 document.getElementById("portal-revert").addEventListener("click", revertPortal);
 document.getElementById("portal-title").addEventListener("input", updatePortalPreview);
@@ -1398,12 +1904,17 @@ document.getElementById("wigle-dl").addEventListener("click", function () { wigl
 document.getElementById("deliver-btn").addEventListener("click", function () { deliverReport(this); });
 document.getElementById("campaign-start").addEventListener("click", function () { startCampaign(this); });
 document.getElementById("campaign-stop").addEventListener("click", function () { stopCampaign(this); });
+document.getElementById("settings-reload").addEventListener("click", () => loadSettings(true));
+document.getElementById("set-access-btn").addEventListener("click", onUnlockClick);
+document.querySelectorAll("#theme-seg button").forEach(b => b.addEventListener("click", () => applyTheme(b.dataset.pref)));
+window.addEventListener("hashchange", routeFromHash);
 setInterval(tickUpdated, 1000);
 updateScopePlaceholder();
 updatePortalPreview();
 updateLock();
 routeFromHash();
 loop();
+
 </script>
 </body>
 </html>
