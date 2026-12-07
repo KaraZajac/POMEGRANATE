@@ -236,6 +236,39 @@ management-frame protection required)?**
   (FlipperOneEmu work), so the finding is what this increment delivers and
   verifies, on the host and on the device.
 
+### Increment 8 — the data wall (a landed client's cleartext)
+
+Once a client associates to the rogue AP and is NAT'd out, its traffic crosses
+the AP interface as plain Ethernet. The **data wall** listens there
+(receive-only — it transmits nothing) and surfaces the cleartext a client leaks
+just by browsing. It is the Wi-Fi Pineapple's marquee view, clean-room on
+POMEGRANATE's own parsers.
+
+- **What it reads** (`pomegranate/datawall.py`, pure and bounds-checked): a
+  captured frame goes L2 (`wired.parse_ethernet`) → IPv4 (`parse_ipv4`) →
+  TCP/UDP (`parse_tcp` / `parse_udp`) → the application layer. It reports three
+  things a client leaks in the clear: **DNS** queries (the domains it looks up,
+  via `portal.dns_question`), the **TLS ClientHello SNI** (so an HTTPS
+  destination shows up by hostname even though the body is encrypted), and plain
+  **HTTP** requests — the full URL, the method, the `User-Agent`, the `Referer`,
+  whether a `Cookie` or `Authorization` header rode along, and the first bytes of
+  a POST body. Every parser yields `None` on a short or malformed packet rather
+  than raising; `observe()` is the one pure entry point that turns a frame into a
+  normalized observation.
+- **The trust split** mirrors the portal's: the full record — the cookie value
+  and the POST-body preview included — goes only to the on-disk evidence file
+  (`<state>/captures/datawall.jsonl`); the live API (`datawall` op, open/read)
+  and the engagement log see a *redacted* summary where a cookie or an
+  `Authorization` header is reduced to a present-or-not flag and a body to its
+  length, never their contents. The operator reads the plaintext from the
+  device's own evidence file.
+- **The module** (`datawall`): `side: red`, needs an `audit` radio (it watches
+  the interface the rogue AP / portal runs on), `transmits: false`. `start`
+  binds an `AF_PACKET` socket and a reader thread; `pomctl datawall` prints the
+  running counts (by kind and by client) and the recent observations. Being
+  receive-only, it is not behind the transmit gate — like handshake capture, it
+  records what already crosses an interface an authorized engagement brought up.
+
 ## Running it
 
 ```
@@ -263,6 +296,10 @@ bin/pomctl module configure portal --template voucher --title "Guest Wi-Fi"  # p
 bin/pomctl module start portal                     # the sign-in page harvests credentials
 bin/pomctl portal                                  # the captures: username + hash (plaintext in the evidence file)
 
+# the data wall — a landed client's cleartext (DNS / HTTP / TLS SNI), receive-only
+bin/pomctl module start datawall                   # watches the AP interface
+bin/pomctl datawall                                # domains, URLs, HTTPS hosts; cookie/body only in the evidence file
+
 # DHCP, so an associated client gets an address pointed at the device (lands it
 # on the portal). Share the portal's subnet; the firewall admits + redirects it.
 bin/pomctl module configure dhcp --address 10.42.0.1/24 --pool-start 10.42.0.100 --pool-end 10.42.0.200
@@ -289,6 +326,7 @@ python3 tests/rogueap_unit.py   # what it declares, configure validation, the tr
 python3 tests/deauth_unit.py    # the frames it builds, and the scope gate
 python3 tests/capture_unit.py   # the EAPOL parser, the 22000 lines, the collector
 python3 tests/portal_unit.py    # the DNS responder, the sign-in page, credential capture
+python3 tests/datawall_unit.py  # the IPv4/TCP/UDP/HTTP/DNS/TLS-SNI parsers and the trust split
 python3 tests/dhcp_unit.py      # the packet codec, the lease pool, a DISCOVER->ACK round-trip
 python3 tests/firewall_unit.py  # the zone ruleset: the captive admit + redirect, isolation
 python3 tests/eap_unit.py       # the MSCHAPv2 engine (RFC 2759), the crack lines, the collector

@@ -173,6 +173,22 @@ def _print(cmd, resp):
         for cred in resp.get("captures", []):
             print(f"  {cred['ts']}  {cred['client']}  "
                   f"{cred.get('username') or '?'}  {cred['hash'][:12]}")
+    elif cmd == "datawall":
+        st = resp.get("status", {})
+        cnt = st.get("counts", {})
+        print(f"datawall: {'running' if st.get('running') else 'stopped'}"
+              + (f"  on {st['iface']}" if st.get("iface") else "")
+              + f"  {st.get('total', 0)} observations"
+              + f"  ({cnt.get('dns', 0)} dns, {cnt.get('http', 0)} http, "
+              + f"{cnt.get('tls', 0)} tls)"
+              + f"  from {st.get('clients', 0)} clients")
+        if st.get("file"):
+            print(f"  file: {st['file']}")
+        for o in resp.get("recent", []):
+            where = o.get("url") or o.get("host") or o.get("server") or "?"
+            extra = "  [cookie]" if o.get("cookie") else ""
+            print(f"  {o.get('ts', '')}  {o.get('client', '?')}  "
+                  f"{o.get('kind', '?'):4} {where}{extra}")
     elif cmd == "dhcp":
         st = resp.get("status", {})
         print(f"dhcp: {'running' if st.get('running') else 'stopped'}"
@@ -465,6 +481,8 @@ def _request(args):
         return "capture", {}
     if c == "portal":
         return "portal", {}
+    if c == "datawall":
+        return "datawall", {}
     if c == "dhcp":
         return "dhcp", {}
     if c == "eviltwin":
@@ -566,6 +584,8 @@ def _build_parser():
     sub.add_parser("wired", help="the wired recon picture (neighbours and VLANs)")
     sub.add_parser("capture", help="captured handshakes and PMKIDs (hashcat 22000)")
     sub.add_parser("portal", help="the captive/evil portal and its captures")
+    sub.add_parser("datawall",
+                   help="the data wall: landed clients' cleartext (DNS/HTTP/TLS)")
     sub.add_parser("dhcp", help="the DHCP server for the rogue AP's clients")
     sub.add_parser("eviltwin",
                    help="the enterprise (802.1X/EAP) evil twin and its captures")
