@@ -121,6 +121,26 @@ def main():
       ("pair", "HIGH", "open-twin CorpNet", False) in r and
       ("pair", "HIGH", "deauth-flood 02:00:00:50:4f:4d", False) in r, f"r={r}")
 
+    # the data wall and the tracker surface on the overview only while live
+    c("overview omits the data wall / tracker rows when they are not running",
+      not any(row[0] == "pair" and row[1] in ("Data wall", "Track") for row in r))
+    live = dict(active)
+    live["datawall"] = {"ok": True, "status": {"running": True, "total": 42,
+                                               "clients": 3}}
+    live["tracker"] = {"ok": True, "status": {"running": True, "last": -58,
+                                              "trend": "closer"}}
+    rl = panel.overview_rows(live)
+    c("active: a running data wall shows its observation / client counts",
+      ("pair", "Data wall", "42 obs, 3 cli", True) in rl, f"rl={rl}")
+    c("active: a running tracker shows the target's RSSI and trend",
+      ("pair", "Track", "-58dBm closer", True) in rl, f"rl={rl}")
+    # a tracker that is running but has not heard the target yet adds no row
+    waiting = dict(active)
+    waiting["tracker"] = {"ok": True, "status": {"running": True, "last": None}}
+    c("a tracker with no sample yet adds no row",
+      not any(row[0] == "pair" and row[1] == "Track"
+              for row in panel.overview_rows(waiting)))
+
     mix = dict(active)
     mix["apwatch"] = {"ok": True, "findings": [
         {"severity": "low", "kind": "duplicate-ssid", "ssid": "Cafe"}]}

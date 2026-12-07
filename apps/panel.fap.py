@@ -53,7 +53,7 @@ except ImportError:                     # on the host (the unit test): no runtim
 
 SOCK = os.environ.get("POMEGRANATE_SOCK", "/run/pomegranate/api.sock")
 _OPS = ("status", "engagement", "modules", "recon", "apwatch", "deauthwatch",
-        "capture", "portal", "eviltwin")
+        "capture", "portal", "eviltwin", "datawall", "clientscan", "tracker")
 _SEV_ORDER = {"high": 3, "medium": 2, "low": 1, "info": 0}
 
 
@@ -164,6 +164,15 @@ def overview_rows(replies):
     running = [m.get("name") for m in mods if m.get("running")]
     rows.append(("pair", "Running", ", ".join(running) if running else "none",
                  True))
+    # the new active-recon views, when live — glanceable on the device itself
+    dw = (replies.get("datawall") or {}).get("status") or {}
+    if dw.get("running"):
+        rows.append(("pair", "Data wall",
+                     f"{dw.get('total', 0)} obs, {dw.get('clients', 0)} cli", True))
+    tk = (replies.get("tracker") or {}).get("status") or {}
+    if tk.get("running") and tk.get("last") is not None:
+        rows.append(("pair", "Track",
+                     f"{tk.get('last')}dBm {tk.get('trend') or ''}".strip(), True))
     # fail-closed: an empty allow-list keeps everything out of scope, so no
     # module may transmit — surface it where the operator will see it
     allow = ((eng or {}).get("scope") or {}).get("allow") or {}
