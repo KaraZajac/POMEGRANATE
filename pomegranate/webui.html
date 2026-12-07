@@ -318,6 +318,19 @@ td .sev { margin-left: 6px; }
 .dw-kind.dw-dns { --c: var(--mauve); }
 .dw-kind.dw-http { --c: var(--peach); }
 .dw-kind.dw-tls { --c: var(--blue); }
+.trk { display: grid; grid-template-columns: 240px 1fr; gap: 24px; align-items: center; }
+.trk-rssi { font-size: 40px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
+.trk-rssi small { font-size: 14px; color: var(--fg-3); margin-left: 5px; font-weight: 500; }
+.trk-trend { font-size: 13px; font-weight: 600; margin: 8px 0 12px; color: var(--fg-3); }
+.trk-trend.closer { color: var(--ok); }
+.trk-trend.farther { color: var(--danger); }
+.trk-bar { height: 10px; border-radius: 999px; background: var(--hover); overflow: hidden; }
+.trk-fill { height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .4s ease; }
+.trk-stats { margin-top: 10px; font-size: 12px; color: var(--fg-3); }
+.trk-spark { height: 96px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--mantle); }
+.trk-spark svg { width: 100%; height: 100%; display: block; }
+.trk-spark polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+@media (max-width: 720px) { .trk { grid-template-columns: 1fr; } }
 
 /* --- scope chips ---------------------------------------------------------- */
 .scope-cell, .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -634,6 +647,7 @@ details.ruleset .report-pre { border-top: 0; }
     <a class="nav-item" data-view="captures" href="#captures"><svg class="ic"><use href="#i-key"/></svg>Captures<span class="nav-count" id="nav-count-captures"></span></a>
     <a class="nav-item" data-view="datawall" href="#datawall"><svg class="ic"><use href="#i-activity"/></svg>Data wall<span class="nav-count" id="nav-count-datawall"></span></a>
     <a class="nav-item" data-view="clientscan" href="#clientscan"><svg class="ic"><use href="#i-radar"/></svg>Client scan<span class="nav-count" id="nav-count-clientscan"></span></a>
+    <a class="nav-item" data-view="tracker" href="#tracker"><svg class="ic"><use href="#i-target"/></svg>Signal tracker<span class="nav-count" id="nav-count-tracker"></span></a>
     <a class="nav-item" data-view="report" href="#report"><svg class="ic"><use href="#i-file"/></svg>Report</a>
     <div class="nav-group">System</div>
     <a class="nav-item" data-view="settings" href="#settings"><svg class="ic"><use href="#i-sliders"/></svg>Settings</a>
@@ -892,6 +906,45 @@ details.ruleset .report-pre { border-top: 0; }
     </section>
   </section>
 
+  <section class="view" data-view="tracker" id="view-tracker">
+    <div class="page-head">
+      <div><h1>Signal tracker</h1><p>Sit on a target's channel and walk it down by its radio strength. Passive &mdash; rising RSSI is warmer (closer), falling is colder (farther).</p></div>
+    </div>
+    <section class="panel">
+      <header class="panel-head">
+        <h2 class="panel-title"><svg class="ic"><use href="#i-target"/></svg>Track a target</h2>
+        <span class="panel-note" id="tracker-state"></span>
+      </header>
+      <div class="panel-body">
+        <div class="form-row">
+          <label class="field grow"><span>Target &mdash; a BSSID or client MAC</span>
+            <input id="tracker-target" autocomplete="off" spellcheck="false" placeholder="AA:BB:CC:11:22:33"></label>
+          <label class="field w-180"><span>Channel</span>
+            <input id="tracker-channel" type="number" min="1" placeholder="From recon"></label>
+          <div class="field-actions">
+            <button class="btn primary" id="tracker-start"><svg class="ic"><use href="#i-play"/></svg>Track</button>
+            <button class="btn danger" id="tracker-stop"><svg class="ic"><use href="#i-stop"/></svg>Stop</button>
+          </div>
+        </div>
+        <p class="hint" id="tracker-hint">Unlock to track a target.</p>
+      </div>
+    </section>
+    <section class="panel">
+      <header class="panel-head"><h2 class="panel-title"><svg class="ic"><use href="#i-activity"/></svg>Signal</h2><span class="panel-note" id="tracker-seen"></span></header>
+      <div class="panel-body">
+        <div class="trk">
+          <div class="trk-meter">
+            <div class="trk-rssi"><span id="trk-rssi">&mdash;</span><small>dBm</small></div>
+            <div class="trk-trend" id="trk-trend">&mdash;</div>
+            <div class="trk-bar"><div class="trk-fill" id="trk-fill"></div></div>
+            <div class="trk-stats" id="trk-stats">No samples yet.</div>
+          </div>
+          <div class="trk-spark"><svg id="trk-spark" viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
   <section class="view" data-view="report" id="view-report">
     <div class="page-head">
       <div><h1>Report</h1><p>The client deliverable, built by the core from the engagement log.</p></div>
@@ -1045,8 +1098,8 @@ details.ruleset .report-pre { border-top: 0; }
 // operator names) and operator text are always written with textContent.
 
 const OPS = ["status","engagement","modules","campaigns","recon","apwatch",
-             "deauthwatch","capture","portal","datawall","clientscan","eviltwin",
-             "engagement.log"];
+             "deauthwatch","capture","portal","datawall","clientscan","tracker",
+             "eviltwin","engagement.log"];
 const SEV_ORDER = { high:3, medium:2, low:1, info:0 };
 const REFRESH_MS = 2500;
 const KINDS = ["ssid","bssid","client","net","channel"];
@@ -1757,6 +1810,85 @@ async function stopClientScan() {
   refreshAll();
 }
 
+// --- signal tracker --------------------------------------------------------
+function renderTracker(r) {
+  const tk = r.tracker || {};
+  const st = tk.ok === false ? null : (tk.status || null);
+  const locked = !getToken();
+  const start = document.getElementById("tracker-start");
+  const stop = document.getElementById("tracker-stop");
+  const hint = document.getElementById("tracker-hint");
+  const state = document.getElementById("tracker-state");
+  const seen = document.getElementById("tracker-seen");
+  const rssiEl = document.getElementById("trk-rssi");
+  const trendEl = document.getElementById("trk-trend");
+  const fill = document.getElementById("trk-fill");
+  const stats = document.getElementById("trk-stats");
+  const spark = document.getElementById("trk-spark");
+  const navc = document.getElementById("nav-count-tracker");
+  if (!st) {
+    start.disabled = stop.disabled = true;
+    hint.textContent = ""; state.textContent = ""; seen.textContent = "";
+    navc.textContent = "";
+    return;
+  }
+  const running = !!st.running, samples = st.samples || 0;
+  start.disabled = locked || running;
+  stop.disabled = locked || !running;
+  hint.textContent = locked ? "Unlock to track a target."
+    : "Sit on the target's channel; rising RSSI is warmer (closer).";
+  state.textContent = running ? ("tracking " + (st.target || "") + " · ch " + (st.channel || "?"))
+    : (st.target ? ("target set: " + st.target) : "");
+  seen.textContent = samples ? (samples + " samples · last "
+    + (st.last_seen || "").replace("T", " ").replace("Z", "")) : "";
+  navc.textContent = (running && st.strength) ? (st.strength + "%") : "";
+  rssiEl.textContent = (st.last != null) ? st.last : "—";
+  const trend = st.trend || "—";
+  trendEl.textContent = trend === "closer" ? "● warmer — getting closer"
+    : trend === "farther" ? "● colder — getting farther"
+    : trend === "steady" ? "● steady" : "○ no signal yet";
+  trendEl.className = "trk-trend " + (["closer", "farther", "steady"].indexOf(trend) >= 0 ? trend : "");
+  fill.style.width = (st.strength || 0) + "%";
+  stats.textContent = samples
+    ? ("smoothed " + st.smoothed + " dBm · min " + st.min + " · max " + st.max + " · " + (st.strength || 0) + "% strength")
+    : (running ? "Listening for the target…" : "No samples yet.");
+  clear(spark);
+  const hist = (st.history || []).map(h => h.rssi).filter(v => v != null);
+  if (hist.length > 1) {
+    const W = 300, H = 80, lo = -95, hi = -25;
+    const pts = hist.map((v, i) => {
+      const x = (i / (hist.length - 1)) * W;
+      const y = H - ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * H;
+      return x.toFixed(1) + "," + y.toFixed(1);
+    }).join(" ");
+    const pl = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    pl.setAttribute("points", pts);
+    spark.appendChild(pl);
+  }
+}
+async function startTracker(btn) {
+  const target = document.getElementById("tracker-target").value.trim();
+  const channel = document.getElementById("tracker-channel").value.trim();
+  if (!target) { toast("Enter a target MAC", "err"); return; }
+  if (btn) btn.disabled = true;
+  toast("Starting the tracker…", "pending");
+  const cfg = { name:"tracker", target };
+  if (channel) cfg.channel = channel;
+  let r = await api("module.configure", cfg);
+  if (r.ok) r = await api("module.start", { name:"tracker" });
+  if (r.ok) toast("Tracking " + target, "ok");
+  else if (r.auth) { toast("Unlock required to track", "err"); clearToken(); updateLock(); }
+  else toast("Tracker: " + (r.error || "refused"), "err");
+  refreshAll();
+}
+async function stopTracker() {
+  const r = await api("module.stop", { name:"tracker" });
+  if (r.ok) toast("Tracker stopped", "ok");
+  else if (r.auth) { toast("Unlock required", "err"); clearToken(); updateLock(); }
+  else toast("Stop: " + (r.error || "failed"), "err");
+  refreshAll();
+}
+
 // --- report ----------------------------------------------------------------
 function renderReport(r) {
   const eng = (r.engagement || {}).engagement;
@@ -2034,7 +2166,7 @@ function render(r) {
   renderThreats(r); renderSystem(r); renderDashModules(r); renderActivity(r);
   renderModules(r); renderCampaigns(r); renderScope(r); renderPortal(r);
   renderAPs(r); renderStations(r); renderCaptures(r); renderDataWall(r);
-  renderClientScan(r); renderReport(r); navCounts(r);
+  renderClientScan(r); renderTracker(r); renderReport(r); navCounts(r);
   lastUpdate = Date.now();
 }
 async function refreshAll() {
@@ -2085,8 +2217,8 @@ async function saveToken() {
 // --- client-side routing ---------------------------------------------------
 const VIEW_TITLE = { dashboard:"Dashboard", recon:"Recon", modules:"Modules",
   captures:"Captures", datawall:"Data wall", clientscan:"Client scan",
-  campaigns:"Campaigns", portal:"Portal page", scope:"Scope", report:"Report",
-  settings:"Settings" };
+  tracker:"Signal tracker", campaigns:"Campaigns", portal:"Portal page",
+  scope:"Scope", report:"Report", settings:"Settings" };
 function showView(name) {
   if (!VIEW_TITLE[name]) name = "dashboard";
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.dataset.view === name));
@@ -2134,6 +2266,8 @@ document.getElementById("campaign-start").addEventListener("click", function () 
 document.getElementById("campaign-stop").addEventListener("click", function () { stopCampaign(this); });
 document.getElementById("clientscan-start").addEventListener("click", function () { startClientScan(this); });
 document.getElementById("clientscan-stop").addEventListener("click", function () { stopClientScan(this); });
+document.getElementById("tracker-start").addEventListener("click", function () { startTracker(this); });
+document.getElementById("tracker-stop").addEventListener("click", function () { stopTracker(this); });
 document.getElementById("settings-reload").addEventListener("click", () => loadSettings(true));
 document.getElementById("set-access-btn").addEventListener("click", onUnlockClick);
 document.querySelectorAll("#theme-seg button").forEach(b => b.addEventListener("click", () => applyTheme(b.dataset.pref)));

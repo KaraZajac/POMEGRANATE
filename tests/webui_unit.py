@@ -31,7 +31,8 @@ from pomegranate.api import HTTPClient               # noqa: E402
 
 # the read-only ops the page polls (must match webui.html's OPS)
 OPS = ["status", "engagement", "modules", "campaigns", "recon", "apwatch",
-       "deauthwatch", "capture", "portal", "datawall", "clientscan", "eviltwin"]
+       "deauthwatch", "capture", "portal", "datawall", "clientscan", "tracker",
+       "eviltwin"]
 
 
 class Checks:
@@ -127,6 +128,14 @@ def main():
                         'id="clientscan-start"', 'data-view="clientscan"'))
     c("the page carries the client scan view (gated module.configure/start)",
       clientscan_ui)
+
+    # 3m. the signal tracker view: polls tracker, drives a gated track, and
+    #     draws the RSSI meter / sparkline
+    tracker_ui = all(s in page for s in ("renderTracker", '"tracker"',
+                     "startTracker", 'id="tracker-target"', 'id="trk-fill"',
+                     'data-view="tracker"'))
+    c("the page carries the signal tracker view (gated track, RSSI meter)",
+      tracker_ui)
 
     # 3c. every element id the script looks up exists in the markup (catches a
     #     script/DOM drift -- e.g. a renamed header element -- with no browser)
