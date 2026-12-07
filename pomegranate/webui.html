@@ -308,6 +308,16 @@ td .sev { margin-left: 6px; }
 .sev.high { --c: var(--red); }
 .sev.medium { --c: var(--peach); }
 .sev.low, .sev.info { --c: var(--overlay2); }
+.dw-kind {
+  --c: var(--fg-3);
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px;
+  border-radius: var(--r-sm); font-size: 10.5px; font-weight: 600;
+  letter-spacing: .02em; color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+}
+.dw-kind.dw-dns { --c: var(--mauve); }
+.dw-kind.dw-http { --c: var(--peach); }
+.dw-kind.dw-tls { --c: var(--blue); }
 
 /* --- scope chips ---------------------------------------------------------- */
 .scope-cell, .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -622,6 +632,7 @@ details.ruleset .report-pre { border-top: 0; }
     <div class="nav-group">Engagement</div>
     <a class="nav-item" data-view="scope" href="#scope"><svg class="ic"><use href="#i-target"/></svg>Scope</a>
     <a class="nav-item" data-view="captures" href="#captures"><svg class="ic"><use href="#i-key"/></svg>Captures<span class="nav-count" id="nav-count-captures"></span></a>
+    <a class="nav-item" data-view="datawall" href="#datawall"><svg class="ic"><use href="#i-activity"/></svg>Data wall<span class="nav-count" id="nav-count-datawall"></span></a>
     <a class="nav-item" data-view="report" href="#report"><svg class="ic"><use href="#i-file"/></svg>Report</a>
     <div class="nav-group">System</div>
     <a class="nav-item" data-view="settings" href="#settings"><svg class="ic"><use href="#i-sliders"/></svg>Settings</a>
@@ -837,6 +848,20 @@ details.ruleset .report-pre { border-top: 0; }
     </section>
   </section>
 
+  <section class="view" data-view="datawall" id="view-datawall">
+    <div class="page-head">
+      <div><h1>Data wall</h1><p>What a landed client is doing in the clear &mdash; the domains it looks up, the HTTPS hosts it reaches by TLS SNI, and plain-HTTP URLs. Cookie values and POST bodies stay on the device.</p></div>
+    </div>
+    <section class="grid kpis" id="datawall-cards"></section>
+    <section class="panel">
+      <header class="panel-head">
+        <h2 class="panel-title"><svg class="ic"><use href="#i-activity"/></svg>Live traffic <span class="count" id="dw-count"></span></h2>
+        <span class="panel-note" id="dw-note"></span>
+      </header>
+      <div class="panel-body flush" id="datawall"><div class="muted">Loading&hellip;</div></div>
+    </section>
+  </section>
+
   <section class="view" data-view="report" id="view-report">
     <div class="page-head">
       <div><h1>Report</h1><p>The client deliverable, built by the core from the engagement log.</p></div>
@@ -990,7 +1015,8 @@ details.ruleset .report-pre { border-top: 0; }
 // operator names) and operator text are always written with textContent.
 
 const OPS = ["status","engagement","modules","campaigns","recon","apwatch",
-             "deauthwatch","capture","portal","eviltwin","engagement.log"];
+             "deauthwatch","capture","portal","datawall","eviltwin",
+             "engagement.log"];
 const SEV_ORDER = { high:3, medium:2, low:1, info:0 };
 const REFRESH_MS = 2500;
 const KINDS = ["ssid","bssid","client","net","channel"];
@@ -1579,6 +1605,55 @@ function renderCaptures(r) {
   ].filter(Boolean).forEach(g => host.appendChild(g));
 }
 
+// --- data wall -------------------------------------------------------------
+function renderDataWall(r) {
+  const cards = document.getElementById("datawall-cards"); clear(cards);
+  const host = document.getElementById("datawall"); clear(host);
+  const count = document.getElementById("dw-count");
+  const navc = document.getElementById("nav-count-datawall");
+  const note = document.getElementById("dw-note");
+  const dw = r.datawall || {};
+  const st = dw.ok === false ? null : (dw.status || null);
+  if (!st) {
+    cards.appendChild(kpi("Data wall", "i-activity", "—", "unavailable"));
+    host.appendChild(muted(dw.error || "Data wall unavailable."));
+    count.textContent = ""; navc.textContent = ""; note.textContent = "";
+    return;
+  }
+  const cnt = st.counts || {}, total = st.total || 0;
+  cards.appendChild(kpi("Observations", "i-activity", st.running ? String(total) : "—",
+    st.running ? ("on " + (st.iface || "?")) : "not running", st.running ? "" : ""));
+  cards.appendChild(kpi("DNS lookups", "i-radar", String(cnt.dns || 0), "domains queried"));
+  cards.appendChild(kpi("HTTP / HTTPS", "i-browser", String((cnt.http || 0) + (cnt.tls || 0)),
+    (cnt.http || 0) + " http, " + (cnt.tls || 0) + " tls"));
+  cards.appendChild(kpi("Clients", "i-device", String(st.clients || 0), "seen on the wall"));
+  const recent = dw.recent || st.recent || [];
+  count.textContent = total || "";
+  navc.textContent = total || "";
+  note.textContent = st.running ? "Newest first" : "Module stopped";
+  if (!recent.length) {
+    host.appendChild(muted(st.running
+      ? "No cleartext seen yet — waiting for a landed client."
+      : "Start the data wall module to watch landed clients."));
+    return;
+  }
+  const rows = recent.slice().reverse().map(o => {
+    const where = o.url || o.host || o.server || "?";
+    const kindCell = el("span", "dw-kind dw-" + (o.kind || "x"), (o.kind || "?").toUpperCase());
+    const whereCell = el("span");
+    whereCell.appendChild(document.createTextNode(where));
+    if (o.cookie) whereCell.appendChild(el("span", "sev medium", "cookie"));
+    if (o.authorization) whereCell.appendChild(el("span", "sev medium", "auth"));
+    const meta = o.method
+      ? (o.method + (o.body_len ? " · " + o.body_len + "B" : ""))
+      : (o.user_agent || "");
+    const when = (o.ts || "").replace("T", " ").replace("Z", "");
+    return [ {text:when, cls:"mono dim"}, {text:o.client || "?", cls:"mono"},
+             kindCell, whereCell, {text:meta, cls:"dim"} ];
+  });
+  host.appendChild(table(["Time", "Client", "Kind", "Destination", "Detail"], rows));
+}
+
 // --- report ----------------------------------------------------------------
 function renderReport(r) {
   const eng = (r.engagement || {}).engagement;
@@ -1855,7 +1930,8 @@ function render(r) {
   setStatus(r.status); renderEngagement(r.engagement || {}); renderCards(r);
   renderThreats(r); renderSystem(r); renderDashModules(r); renderActivity(r);
   renderModules(r); renderCampaigns(r); renderScope(r); renderPortal(r);
-  renderAPs(r); renderStations(r); renderCaptures(r); renderReport(r); navCounts(r);
+  renderAPs(r); renderStations(r); renderCaptures(r); renderDataWall(r);
+  renderReport(r); navCounts(r);
   lastUpdate = Date.now();
 }
 async function refreshAll() {
@@ -1905,8 +1981,8 @@ async function saveToken() {
 
 // --- client-side routing ---------------------------------------------------
 const VIEW_TITLE = { dashboard:"Dashboard", recon:"Recon", modules:"Modules",
-  captures:"Captures", campaigns:"Campaigns", portal:"Portal page",
-  scope:"Scope", report:"Report", settings:"Settings" };
+  captures:"Captures", datawall:"Data wall", campaigns:"Campaigns",
+  portal:"Portal page", scope:"Scope", report:"Report", settings:"Settings" };
 function showView(name) {
   if (!VIEW_TITLE[name]) name = "dashboard";
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.dataset.view === name));

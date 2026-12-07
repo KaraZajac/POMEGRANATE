@@ -31,7 +31,7 @@ from pomegranate.api import HTTPClient               # noqa: E402
 
 # the read-only ops the page polls (must match webui.html's OPS)
 OPS = ["status", "engagement", "modules", "campaigns", "recon", "apwatch",
-       "deauthwatch", "capture", "portal", "eviltwin"]
+       "deauthwatch", "capture", "portal", "datawall", "eviltwin"]
 
 
 class Checks:
@@ -112,6 +112,14 @@ def main():
                       '"campaign.stop"', 'id="campaign-name"', 'id="campaign-start"'))
     c("the page carries the campaigns control (templated runs, gated)", campaign_ui)
 
+    # 3j. the data wall view is present: it polls the open datawall op and
+    #     renders the live cleartext stream
+    datawall_ui = all(s in page for s in ("renderDataWall", '"datawall"',
+                      'id="datawall"', 'id="datawall-cards"',
+                      'data-view="datawall"'))
+    c("the page carries the data wall view (polls datawall, renders the stream)",
+      datawall_ui)
+
     # 3c. every element id the script looks up exists in the markup (catches a
     #     script/DOM drift -- e.g. a renamed header element -- with no browser)
     looked_up = set(re.findall(r'getElementById\(["\']([^"\']+)["\']\)', page))
@@ -119,6 +127,21 @@ def main():
     orphans = sorted(looked_up - declared)
     c("every getElementById target exists in the page", not orphans,
       f"missing ids: {orphans}")
+
+    # 3k. every sidebar view is fully wired: a nav-item's data-view must have a
+    #     matching #view-<name> section AND a VIEW_TITLE entry, or showView()
+    #     silently falls back to the dashboard (a dead nav link).
+    nav_views = set(re.findall(r'nav-item"[^>]*data-view="([^"]+)"', page))
+    view_sections = set(re.findall(r'class="view[^"]*"[^>]*data-view="([^"]+)"',
+                                   page))
+    title_block = re.search(r"const VIEW_TITLE = \{(.*?)\};", page, re.S)
+    titled = set(re.findall(r'(\w+)\s*:', title_block.group(1))) \
+        if title_block else set()
+    missing_sec = sorted(nav_views - view_sections)
+    missing_title = sorted(nav_views - titled)
+    c("every sidebar nav view has a matching section and a VIEW_TITLE entry",
+      "datawall" in nav_views and not missing_sec and not missing_title,
+      f"no section: {missing_sec}; no title: {missing_title}")
 
     with tempfile.TemporaryDirectory() as tmp:
         sock = str(pathlib.Path(tmp) / "api.sock")
