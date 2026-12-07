@@ -49,6 +49,7 @@ from . import eviltwin as _eviltwin      # noqa: F401 (registers the module)
 from . import portal as _portal          # noqa: F401 (registers the module)
 from . import recon as _recon            # noqa: F401 (registers the module)
 from . import rogueap as _rogueap        # noqa: F401 (registers the module)
+from . import tracker as _tracker        # noqa: F401 (registers the module)
 from . import wiredrecon as _wiredrecon  # noqa: F401 (registers the module)
 from . import roles as roles_mod
 from . import webui
@@ -271,6 +272,12 @@ class Daemon:
         if s is None:
             return {"ok": False, "error": "clientscan not available"}
         return {"ok": True, "status": s.status()}
+
+    def h_tracker(self, req):
+        t = self._modules.get("tracker")
+        if t is None:
+            return {"ok": False, "error": "tracker not available"}
+        return {"ok": True, "status": t.status()}
 
     def h_eviltwin(self, req):
         e = self._modules.get("eviltwin")
@@ -661,6 +668,7 @@ class Daemon:
         "dhcp": h_dhcp,
         "datawall": h_datawall,
         "clientscan": h_clientscan,
+        "tracker": h_tracker,
         "eviltwin": h_eviltwin,
         "downgrade": h_downgrade,
         "apwatch": h_apwatch,
@@ -697,7 +705,7 @@ class Daemon:
                           "wigle", "pool", "ble", "plugins", "interfaces",
                           "modules", "module.status", "recon", "wired", "bridge",
                           "capture",
-                          "portal", "dhcp", "datawall", "clientscan",
+                          "portal", "dhcp", "datawall", "clientscan", "tracker",
                           "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
                           "engagement.report", "engagement.terms",

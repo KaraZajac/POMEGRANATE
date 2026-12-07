@@ -207,6 +207,23 @@ def _print(cmd, resp):
                     print(f"  {r['ip']:<15} open: {svc}")
                 else:
                     print(f"  {r['ip']:<15} no open ports")
+    elif cmd == "tracker":
+        st = resp.get("status", {})
+        bar = ""
+        if st.get("strength") is not None:
+            filled = st["strength"] // 10
+            bar = "[" + "#" * filled + "-" * (10 - filled) + "]"
+        print(f"tracker: {'running' if st.get('running') else 'stopped'}"
+              + (f"  target {st['target']}" if st.get("target") else "")
+              + (f"  ch{st['channel']}" if st.get("channel") else ""))
+        if st.get("samples"):
+            print(f"  signal {st.get('last')} dBm  (smoothed {st.get('smoothed')})"
+                  f"  {bar} {st.get('strength')}%  {st.get('trend', '—')}")
+            print(f"  min {st.get('min')}  max {st.get('max')}  "
+                  f"samples {st.get('samples')}  last seen {st.get('last_seen')}")
+        else:
+            print("  no samples yet"
+                  + ("" if st.get("running") else " (start it to track)"))
     elif cmd == "dhcp":
         st = resp.get("status", {})
         print(f"dhcp: {'running' if st.get('running') else 'stopped'}"
@@ -503,6 +520,8 @@ def _request(args):
         return "datawall", {}
     if c == "clientscan":
         return "clientscan", {}
+    if c == "tracker":
+        return "tracker", {}
     if c == "dhcp":
         return "dhcp", {}
     if c == "eviltwin":
@@ -544,6 +563,8 @@ def _request(args):
                 kw["message"] = args.message
             if args.template is not None:
                 kw["template"] = args.template
+            if args.target is not None:
+                kw["target"] = args.target
             if args.targets is not None:
                 kw["targets"] = args.targets
             if args.ports is not None:
@@ -614,6 +635,8 @@ def _build_parser():
                    help="the data wall: landed clients' cleartext (DNS/HTTP/TLS)")
     sub.add_parser("clientscan",
                    help="active client recon: a TCP connect scan of landed clients")
+    sub.add_parser("tracker",
+                   help="signal tracker: a target's RSSI over time, to locate it")
     sub.add_parser("dhcp", help="the DHCP server for the rogue AP's clients")
     sub.add_parser("eviltwin",
                    help="the enterprise (802.1X/EAP) evil twin and its captures")
@@ -654,6 +677,8 @@ def _build_parser():
     md.add_argument("--template",
                     choices=["signin", "email", "voucher", "update", "terms"],
                     help="configure (portal): the sign-in page template")
+    md.add_argument("--target",
+                    help="configure (tracker): the BSSID or client MAC to track")
     md.add_argument("--targets",
                     help="configure (clientscan): client IPs to scan, comma-separated")
     md.add_argument("--ports",

@@ -160,7 +160,10 @@ reaches by TLS SNI, and plain-HTTP URLs, cookies and POST bodies), with the plai
 on-device evidence and only a redacted summary reaching the live view and the log. Its active
 counterpart is the **client scanner** — a scope-gated, nmap-style TCP connect sweep of the landed
 clients that reports each one's open ports by service; being a transmitter, every target passes
-the core's transmit gate before a socket opens. See [docs/RED.md](docs/RED.md).
+the core's transmit gate before a socket opens. And the **signal tracker** locates a device
+physically: it sits on a target's channel and reads the RSSI of every frame to or from it,
+smoothing the trend into warmer/colder — the same hunt whether you are red (find a client) or
+blue (find a rogue AP). See [docs/RED.md](docs/RED.md).
 
 **M5 — the blue side — is done.** The first blue module, the **evil-twin /
 rogue-access-point detector** (`apwatch`), reasons over the very same recon

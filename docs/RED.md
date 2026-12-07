@@ -291,6 +291,26 @@ smb, http, rdp, vnc, …) per client, and the ports that answer are the finding.
   10.42.0.50,10.42.0.51 --ports 22,80,443` then `module start clientscan`;
   `pomctl clientscan` prints each client's open ports (by service name).
 
+### Increment 10 — the signal tracker (locate a device by its RSSI)
+
+The last piece of client recon is physical: *where* is a device? The **signal
+tracker** sits on one target's channel and watches how loud it is — every frame
+the target sends or receives carries the receiver's RSSI, and the trend of that
+number is a direction. Rising (less negative) is warmer, you are getting closer;
+falling is colder. It is the hunt-the-rogue-AP / find-the-device view, and the
+same move whether you are red (locate a client) or blue (locate a rogue AP), so
+the module is `side: both`, `transmits: false` (purely passive).
+
+- **The maths is pure** (`pomegranate/tracker.py`): `involves` / `observe_signal`
+  pick the target's frames and their RSSI out of the monitor stream, and the
+  tracker keeps a rolling history, an EWMA-smoothed value, the min/max, a 0–100
+  strength and a warmer/colder `trend`. The monitor socket and reader thread wrap
+  them exactly as in `capture` / `recon`; the target's channel is given with
+  `--channel` or learned from recon's picture.
+- **Drive it**: `pomctl module configure tracker --target AA:BB:CC:11:22:33
+  --channel 36`, `module start tracker`, then `pomctl tracker` — a live RSSI
+  readout with a strength bar and whether the target is getting closer.
+
 ## Running it
 
 ```
@@ -327,6 +347,11 @@ bin/pomctl module configure clientscan --targets 10.42.0.100,10.42.0.101 --ports
 bin/pomctl module start clientscan                 # each target must be in scope (a net rule)
 bin/pomctl clientscan                              # each client's open ports, by service
 
+# signal tracker — a target's RSSI over time, to walk it down (passive)
+bin/pomctl module configure tracker --target AA:BB:CC:11:22:33 --channel 36
+bin/pomctl module start tracker
+bin/pomctl tracker                                 # live RSSI, a strength bar, warmer/colder
+
 # DHCP, so an associated client gets an address pointed at the device (lands it
 # on the portal). Share the portal's subnet; the firewall admits + redirects it.
 bin/pomctl module configure dhcp --address 10.42.0.1/24 --pool-start 10.42.0.100 --pool-end 10.42.0.200
@@ -355,6 +380,7 @@ python3 tests/capture_unit.py   # the EAPOL parser, the 22000 lines, the collect
 python3 tests/portal_unit.py    # the DNS responder, the sign-in page, credential capture
 python3 tests/datawall_unit.py  # the IPv4/TCP/UDP/HTTP/DNS/TLS-SNI parsers and the trust split
 python3 tests/clientscan_unit.py # the connect sweep (loopback) and the transmit-gate enforcement
+python3 tests/tracker_unit.py   # the RSSI filter, the rolling stats and the warmer/colder trend
 python3 tests/dhcp_unit.py      # the packet codec, the lease pool, a DISCOVER->ACK round-trip
 python3 tests/firewall_unit.py  # the zone ruleset: the captive admit + redirect, isolation
 python3 tests/eap_unit.py       # the MSCHAPv2 engine (RFC 2759), the crack lines, the collector
