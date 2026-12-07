@@ -111,10 +111,12 @@ recon, running modules, the blue detectors' threats worst-first), drill-downs in
 start/stop, and the captures by content hash.
 
 <p align="center">
-  <img src="images/panel.png" alt="POMEGRANATE on-device panel — overview and captures" width="820">
+  <img src="images/panel.png" alt="POMEGRANATE on-device panel — overview, access points and modules" width="860">
 </p>
 
-More on the panel → **[docs/PANEL.md](docs/PANEL.md)**.
+The three screens above are **real captures off the emulated Flipper One's LCD** — the panel
+app running under FlipCTL's Python runtime, driven over the core's Unix socket, with recon
+surveying the emulator's synthetic air. More on the panel → **[docs/PANEL.md](docs/PANEL.md)**.
 
 ---
 
@@ -260,5 +262,5 @@ python3 tests/parity_check.py                        # the modules on a running 
 BSD-3-Clause ([LICENSE](LICENSE)). The Linux wireless tools it builds on keep their own licenses
 and are not part of this repository.
 
-<sub>Screenshots are of the live web UI and the on-device panel, rendered with representative
-engagement data in the emulator.</sub>
+<sub>The on-device panel screenshots are real captures off the emulated Flipper One's LCD; the
+web UI screenshots are of the live page, rendered with representative engagement data.</sub>

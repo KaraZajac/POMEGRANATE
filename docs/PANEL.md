@@ -8,7 +8,10 @@ read-only ops, and shows, at a glance, what the operator needs while the device
 sits in a bag or on a bench with no laptop. It transmits nothing and changes
 nothing.
 
-![The on-device panel — overview and captures](../images/panel.png)
+![The on-device panel — overview, access points and modules](../images/panel.png)
+
+*Real captures off the emulated Flipper One's LCD: the panel app under FlipCTL's Python runtime,
+reading the core over its Unix socket while recon surveys the emulator's synthetic air.*
 
 ## What it shows
 
