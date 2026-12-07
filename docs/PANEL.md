@@ -8,6 +8,8 @@ read-only ops, and shows, at a glance, what the operator needs while the device
 sits in a bag or on a bench with no laptop. It transmits nothing and changes
 nothing.
 
+![The on-device panel — overview and captures](../images/panel.png)
+
 ## What it shows
 
 Five screens, each headed with its name — and a count on the lists (`ACCESS

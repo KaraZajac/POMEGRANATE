@@ -10,6 +10,15 @@ same HTTP transport the API rides (see [CORE.md](CORE.md)), bound to the
 a client or target network, so the browser is for the operator on the management
 side, and the device still works standalone without it.
 
+![The web UI dashboard](../images/dashboard.png)
+
+A sidebar SPA themed in Catppuccin (dark Mocha / light Latte): the live dashboard
+above, plus Recon, Modules, Campaigns, the Portal editor, the Data wall, Client
+scan, the Signal tracker, Scope, the Report, and Settings — each a client of the
+same `POST /api`.
+
+![The modules view](../images/modules.png)
+
 ## What it shows
 
 The dashboard is the browser's view of everything the panel shows, with room to
