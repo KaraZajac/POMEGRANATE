@@ -77,7 +77,10 @@ firmware stager states "Only WPA2 and WPA networks are supported," and WPA3 + 80
 | PMKID capture | ~ (CLI/community, not in GUI) | ✓ native | ✓ native |
 | Enterprise 802.1X / EAP attack | ✓ MSCHAPv2 hash / GTC cleartext | ? (unconfirmed) | ✓ **live** — software WPA2-Enterprise AP runs 802.1X and captures MSCHAPv2 → NetNTLMv1; the finding is that the client did not validate the cert. **Bare EAP-MSCHAPv2 today; PEAP/TTLS tunnel to come** |
 | Bluetooth / BLE recon | ✗ | ✓ (BT 5.2) | ✓ **live HCI LE scan** over the shared BT air |
-| Captive / evil portal | ~ community module | ~ via payloads (not a built-in) | ✓ built-in (DNS + portal + DHCP "lands" a client; MITM proven over the air) |
+| Captive / evil portal | ~ community module | ~ via payloads (not a built-in) | ✓ built-in (DNS + portal + DHCP "lands" a client; MITM proven over the air); **a clean-room template library** (sign-in / email / voucher / update / terms) |
+| Client data monitoring ("data wall") | ✓ marquee live view | ✓ | ✓ **data wall** — a landed client's cleartext off the AP interface (DNS lookups, HTTPS hosts by TLS SNI, plain-HTTP URLs / cookies / POST bodies), plaintext to on-device evidence and only a **redacted** summary to the live view/log; **raw pcap export** of the client zone |
+| Active client recon (port scan) | ✓ nmap module | ✓ | ✓ **client scanner** — a **scope-gated** TCP connect sweep of landed clients (open ports by service); a transmitter, so every target passes the core's transmit gate |
+| Signal tracking / device location | ~ recon logging | ✓ | ✓ **signal tracker** — sits on a target's channel and reads RSSI over time into a warmer/colder trend, to walk a device (or a rogue AP) down |
 | Deauthentication | ✓ (blocked by MFP/WPA3/DFS) | ✓ (same limits) | ✓ **scope-gated** (same physical MFP/WPA3 limits) |
 | WPA3 posture | ✗ not supported | partly | ~ **downgrade/transition detection, proven over the air** (reads RSN/AKM, flags WPA2+WPA3 transition nets); no active SAE downgrade |
 
@@ -128,11 +131,12 @@ firmware stager states "Only WPA2 and WPA networks are supported," and WPA3 + 80
 
 On **capability**, POMEGRANATE has reached **Pager-class parity across the red-team
 surface** — recon, rogue AP / Karma, evil twin, handshake + PMKID, a live enterprise
-EAP twin, BLE recon, captive portal, deauth — and goes **beyond the whole Pineapple
-line** on a **blue detection side**, **fail-closed scope and evidence discipline**, a
-**wired side**, **self-hosted fleet + plugins**, and an **open, clean-room** design on
-newer Wi-Fi 6E hardware. It is feature-complete across M0–M8 plus the parity program,
-every piece emulator-verified.
+EAP twin, BLE recon, captive portal (with a template library), deauth, a **client data
+wall** with pcap export, a **scope-gated client port scanner**, and a **signal tracker**
+— and goes **beyond the whole Pineapple line** on a **blue detection side**, **fail-closed
+scope and evidence discipline**, a **wired side**, **self-hosted fleet + plugins**, and an
+**open, clean-room** design on newer Wi-Fi 6E hardware. It is feature-complete across
+M0–M8 plus the parity program, every piece emulator-verified.
 
 The honest gap is **maturity**: the Pineapples ship and are field-proven on real
 silicon, with a deep ecosystem and hosted fleet management; POMEGRANATE is, for now,
