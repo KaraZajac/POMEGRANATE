@@ -504,6 +504,8 @@ def _request(args):
                 kw["title"] = args.title
             if args.message is not None:
                 kw["message"] = args.message
+            if args.template is not None:
+                kw["template"] = args.template
             if args.pool_start is not None:
                 kw["pool_start"] = args.pool_start
             if args.pool_end is not None:
@@ -601,6 +603,9 @@ def _build_parser():
     md.add_argument("--title", help="configure (portal): the sign-in page title")
     md.add_argument("--message",
                     help="configure (portal): the sign-in page message")
+    md.add_argument("--template",
+                    choices=["signin", "email", "voucher", "update", "terms"],
+                    help="configure (portal): the sign-in page template")
     md.add_argument("--pool-start", dest="pool_start",
                     help="configure (dhcp): first address to hand out")
     md.add_argument("--pool-end", dest="pool_end",

@@ -113,6 +113,46 @@ def main():
       'action="/submit"' in page and 'name="username"' in page and
       'name="password"' in page and "<!doctype html>" in page, page[:80])
 
+    # 5b. the template library: five generic, clean-room lures. Each renders a
+    # complete page that posts its fields to /submit, and they differ only in
+    # framing and the fields they ask for.
+    c("the library has the expected templates",
+      set(portal.TEMPLATES) == {"signin", "email", "voucher", "update", "terms"}
+      and set(portal.TEMPLATE_LABELS) == set(portal.TEMPLATES))
+    for tname in portal.TEMPLATES:
+        pg = portal.page_html("T", "M", tname)
+        c(f"template {tname!r} renders a complete /submit page",
+          "<!doctype html>" in pg and 'action="/submit"' in pg
+          and "<button" in pg and "T" in pg and "M" in pg, pg[:60])
+    c("template fields differ: voucher asks room+code, not a password",
+      'name="room"' in portal.page_html("", "", "voucher")
+      and 'name="code"' in portal.page_html("", "", "voucher")
+      and 'name="password"' not in portal.page_html("", "", "voucher"))
+    c("template email asks an email, update frames an admin login",
+      'name="email"' in portal.page_html("", "", "email")
+      and "Install update" in portal.page_html("", "", "update"))
+    c("template terms carries an agree checkbox",
+      'name="agree"' in portal.page_html("", "", "terms"))
+    c("an unknown template name falls back to the sign-in page",
+      'name="username"' in portal.page_html("", "", "nope"))
+    with tempfile.TemporaryDirectory() as td:
+        p = portal.Portal(FakeCore(td))
+        c("a fresh portal defaults to the sign-in template",
+          p._template == "signin")
+        p.configure(template="voucher")
+        c("configure selects a template and page() renders it",
+          p._template == "voucher" and 'name="room"' in p.page())
+        try:
+            p.configure(template="phishy")
+            c("configure rejects an unknown template", False, "no raise")
+        except portal.ModuleError as e:
+            c("configure rejects an unknown template", "phishy" in str(e))
+        st = p.status()
+        c("status reports the template and the available library",
+          st["template"] == "voucher"
+          and {t["name"] for t in st["templates"]} == set(portal.TEMPLATES)
+          and all(t.get("label") for t in st["templates"]), st.get("template"))
+
     # 6. the form parser
     form = portal.parse_form(b"username=alice&password=s3cr3t%21&extra=")
     c("the form parser flattens an urlencoded body",

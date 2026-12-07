@@ -156,9 +156,16 @@ def _esc(s):
             .replace('"', "&quot;"))
 
 
-def page_html(title, message):
-    """the sign-in page the portal serves (a generic captive-portal template)"""
-    t, m = _esc(title), _esc(message)
+# A small library of generic, clean-room captive-portal templates. Every one
+# posts the fields the client fills to /submit, where the module records them as
+# evidence; they differ only in framing and which fields they ask for. None
+# impersonate a real brand (no third-party names, logos or styling): they are
+# the neutral lures a captive portal uses — a sign-in, a voucher, a terms gate,
+# an "update required" page.
+
+def _shell(title, body):
+    """the chrome (doctype, head, the card CSS) every template shares"""
+    t = _esc(title)
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -181,21 +188,80 @@ def page_html(title, message):
   input {{ width: 100%; box-sizing: border-box; margin-top: .3rem;
           padding: .6rem; border: 1px solid #ccc; border-radius: 8px;
           font-size: 1rem; }}
+  .agree {{ display: flex; align-items: center; gap: .5rem; margin: 0 0 1rem;
+           font-size: .85rem; }}
+  .agree input {{ width: auto; margin: 0; }}
   button {{ width: 100%; padding: .7rem; border: 0; border-radius: 8px;
            background: #c0392b; color: #fff; font-size: 1rem;
            cursor: pointer; }}
 </style></head>
-<body><main class="card">
-<h1>{t}</h1><p>{m}</p>
-<form method="POST" action="/submit">
-  <label>Username or email
-    <input name="username" autocomplete="username" autofocus></label>
-  <label>Password
-    <input name="password" type="password"
-           autocomplete="current-password"></label>
-  <button type="submit">Connect</button>
-</form></main></body></html>
+<body><main class="card">{body}
+</main></body></html>
 """
+
+
+def _inp(label, name, type_="text", extra=""):
+    return (f'<label>{_esc(label)}<input name="{name}" type="{type_}" '
+            f'{extra}></label>')
+
+
+def _form(inner, button):
+    return (f'<form method="POST" action="/submit">{inner}'
+            f'<button type="submit">{button}</button></form>')
+
+
+def _signin(title, message):
+    return _shell(title, f"<h1>{_esc(title)}</h1><p>{_esc(message)}</p>" + _form(
+        _inp("Username or email", "username", "text",
+             'autocomplete="username" autofocus')
+        + _inp("Password", "password", "password",
+               'autocomplete="current-password"'), "Connect"))
+
+
+def _email(title, message):
+    return _shell(title, f"<h1>{_esc(title)}</h1><p>{_esc(message)}</p>" + _form(
+        _inp("Email address", "email", "email", 'autocomplete="email" autofocus')
+        + _inp("Password", "password", "password",
+               'autocomplete="current-password"'), "Sign in"))
+
+
+def _voucher(title, message):
+    return _shell(title, f"<h1>{_esc(title)}</h1><p>{_esc(message)}</p>" + _form(
+        _inp("Room or guest number", "room", "text", "autofocus")
+        + _inp("Access code", "code", "text"), "Connect"))
+
+
+def _update(title, message):
+    return _shell(title, f"<h1>{_esc(title)}</h1><p>{_esc(message)}</p>" + _form(
+        _inp("Administrator username", "username", "text",
+             'autocomplete="username" autofocus')
+        + _inp("Administrator password", "password", "password",
+               'autocomplete="current-password"'), "Install update"))
+
+
+def _terms(title, message):
+    return _shell(title, f"<h1>{_esc(title)}</h1><p>{_esc(message)}</p>" + _form(
+        _inp("Name", "name", "text", "autofocus")
+        + _inp("Email address", "email", "email", 'autocomplete="email"')
+        + '<div class="agree"><input type="checkbox" name="agree" value="yes" '
+          'id="agree" required><label for="agree" style="margin:0">I agree to '
+          'the terms of service</label></div>', "Accept &amp; Connect"))
+
+
+TEMPLATES = {"signin": _signin, "email": _email, "voucher": _voucher,
+             "update": _update, "terms": _terms}
+TEMPLATE_LABELS = {
+    "signin": "Sign-in (username + password)",
+    "email": "Email sign-in (email + password)",
+    "voucher": "Guest voucher (room + access code)",
+    "update": "Update required (admin login)",
+    "terms": "Accept terms (name + email + agree)",
+}
+
+
+def page_html(title, message, template="signin"):
+    """the captive sign-in page for @template (default: the generic sign-in)"""
+    return TEMPLATES.get(template, _signin)(title, message)
 
 
 def thanks_html(title):
@@ -282,6 +348,7 @@ class Portal(Module):
         self._ip = "10.42.0.1"
         self._title = "Wi-Fi Login"
         self._message = "Sign in to connect to the internet."
+        self._template = "signin"
         self._dns = True
         self._http_port = 80
         self._dns_port = 53
@@ -297,9 +364,16 @@ class Portal(Module):
     # --- lifecycle -----------------------------------------------------
 
     def configure(self, address=None, title=None, message=None, dns=None,
-                  http_port=None, dns_port=None):
+                  http_port=None, dns_port=None, template=None):
         if self._running:
             raise ModuleError("portal: configure it before starting it")
+        if template is not None:
+            tmpl = str(template)
+            if tmpl not in TEMPLATES:
+                raise ModuleError(
+                    f"portal: unknown template {template!r}; choose from "
+                    + ", ".join(sorted(TEMPLATES)))
+            self._template = tmpl
         if address is not None:
             cidr = str(address)
             ip = cidr.split("/", 1)[0]
@@ -395,7 +469,7 @@ class Portal(Module):
         return f"http://{self._ip}:{self._http_port}/"
 
     def page(self):
-        return page_html(self._title, self._message)
+        return page_html(self._title, self._message, self._template)
 
     def thanks(self):
         return thanks_html(self._title)
@@ -405,7 +479,8 @@ class Portal(Module):
         file, and the username plus a hash (never the plaintext password) to the
         engagement log and the API."""
         user = (fields.get("username") or fields.get("user")
-                or fields.get("email") or "")
+                or fields.get("email") or fields.get("name")
+                or fields.get("room") or "")
         pw = fields.get("password") or fields.get("pass") or ""
         ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         h = hashlib.sha256(f"{user}:{pw}".encode("utf-8")).hexdigest()
@@ -431,6 +506,9 @@ class Portal(Module):
                 "http_port": self._http_port, "dns_port": self._dns_port,
                 "iface": self._iface, "running": self._running,
                 "title": self._title, "message": self._message,
+                "template": self._template,
+                "templates": [{"name": k, "label": TEMPLATE_LABELS[k]}
+                              for k in TEMPLATES],
                 "url": self.portal_url(),
                 "dns_up": bool(self._dnssrv), "dns_error": self._dns_error,
                 "captures": len(self._captures),

@@ -97,7 +97,17 @@ are kept as evidence.
 
 - **The module** (`pomegranate/portal.py`): `side: red`, needs an `audit` radio,
   `transmits: false`. `configure` takes the portal `address` (its gateway IP on
-  the AP interface), the page `title` and `message`, and whether to run `dns`.
+  the AP interface), the page `title` and `message`, a `template` (see below),
+  and whether to run `dns`.
+- **The template library** is a set of generic, clean-room sign-in pages the
+  portal can serve, selected by `configure --template`: `signin` (username +
+  password, the default), `email` (email + password), `voucher` (room + access
+  code), `update` (an "update required" admin login), and `terms` (name + email +
+  an agree checkbox). All post their fields to the same `/submit` and are
+  captured the same way; they differ only in framing and which fields they ask
+  for. None impersonate a real brand — no third-party names, logos or styling.
+  `status` reports the current `template` and the available library; the web UI
+  offers them as a dropdown with a live preview.
   `start` puts the address on the audit interface and raises two servers on it: a
   **DNS** responder that answers every A query with the portal's own IP
   (resolve-all, the captive technique; AAAA gets NODATA, so the client falls to
@@ -249,6 +259,7 @@ bin/pomctl capture                                 # the handshakes and PMKIDs, 
 
 # captive / evil portal (behind the rogue AP: DNS resolves all to the device)
 bin/pomctl module configure portal --address 10.42.0.1/24 --title "Airport Wi-Fi"
+bin/pomctl module configure portal --template voucher --title "Guest Wi-Fi"  # pick a lure template
 bin/pomctl module start portal                     # the sign-in page harvests credentials
 bin/pomctl portal                                  # the captures: username + hash (plaintext in the evidence file)
 

@@ -761,6 +761,8 @@ details.ruleset .report-pre { border-top: 0; }
       <section class="panel">
         <header class="panel-head"><h2 class="panel-title"><svg class="ic"><use href="#i-edit"/></svg>Content</h2></header>
         <div class="panel-body portal-form">
+          <label class="field"><span>Template</span>
+            <select id="portal-template"></select></label>
           <label class="field"><span>Title</span>
             <input id="portal-title" autocomplete="off" spellcheck="false" placeholder="Wi-Fi Login"></label>
           <label class="field"><span>Message</span>
@@ -786,9 +788,11 @@ details.ruleset .report-pre { border-top: 0; }
               <div class="signin-card">
                 <h3 id="pv-title">Wi-Fi Login</h3>
                 <p id="pv-message">Sign in to connect to the internet.</p>
-                <label>Username or email<input disabled></label>
-                <label>Password<input type="password" disabled></label>
-                <button class="signin-btn" disabled>Connect</button>
+                <div id="pv-fields">
+                  <label>Username or email<input disabled></label>
+                  <label>Password<input type="password" disabled></label>
+                </div>
+                <button class="signin-btn" id="pv-button" disabled>Connect</button>
               </div>
             </div>
           </div>
@@ -1423,16 +1427,46 @@ async function scopeControl(verb, list, kind, value, btn) {
 }
 
 // --- portal page editor ----------------------------------------------------
+// the fields each template shows, mirrored from the server's library so the
+// preview matches what a landed client would actually see.
+const PORTAL_PREVIEWS = {
+  signin:  { button: "Connect", fields: [["Username or email","text"],["Password","password"]] },
+  email:   { button: "Sign in", fields: [["Email address","email"],["Password","password"]] },
+  voucher: { button: "Connect", fields: [["Room or guest number","text"],["Access code","text"]] },
+  update:  { button: "Install update", fields: [["Administrator username","text"],["Administrator password","password"]] },
+  terms:   { button: "Accept & Connect", fields: [["Name","text"],["Email address","email"],["I agree to the terms of service","check"]] },
+};
+function portalTemplate() {
+  const sel = document.getElementById("portal-template");
+  return (sel && sel.value) || "signin";
+}
 function updatePortalPreview() {
   document.getElementById("pv-title").textContent =
     document.getElementById("portal-title").value || "Wi-Fi Login";
   document.getElementById("pv-message").textContent =
     document.getElementById("portal-message").value || "Sign in to connect to the internet.";
+  const spec = PORTAL_PREVIEWS[portalTemplate()] || PORTAL_PREVIEWS.signin;
+  const host = document.getElementById("pv-fields"); clear(host);
+  spec.fields.forEach(function (f) {
+    const lab = document.createElement("label");
+    if (f[1] === "check") {
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.disabled = true;
+      lab.className = "pv-check"; lab.appendChild(cb); lab.appendChild(document.createTextNode(" " + f[0]));
+    } else {
+      lab.textContent = f[0];
+      const inp = document.createElement("input"); inp.disabled = true;
+      if (f[1] === "password") inp.type = "password";
+      lab.appendChild(inp);
+    }
+    host.appendChild(lab);
+  });
+  document.getElementById("pv-button").textContent = spec.button;
 }
 function updatePortalForm(locked, running, available) {
   const editable = available && !locked;
   const title = document.getElementById("portal-title"), message = document.getElementById("portal-message");
-  title.disabled = message.disabled = !editable;
+  const tmpl = document.getElementById("portal-template");
+  title.disabled = message.disabled = tmpl.disabled = !editable;
   document.getElementById("portal-revert").disabled = !editable;
   document.getElementById("portal-save").disabled = !editable || running;
   const hint = document.getElementById("portal-hint"), note = document.getElementById("portal-note");
@@ -1446,10 +1480,20 @@ function renderPortal(r) {
   const st = pr.ok === false ? null : (pr.status || null);
   const locked = !getToken();
   if (!st) { updatePortalForm(locked, false, false); return; }
-  portalBaseline = { title: st.title || "", message: st.message || "" };
+  const sel = document.getElementById("portal-template");
+  const lib = st.templates || [];
+  if (lib.length && sel.options.length !== lib.length) {
+    clear(sel);
+    lib.forEach(function (t) {
+      const o = document.createElement("option"); o.value = t.name; o.textContent = t.label || t.name;
+      sel.appendChild(o);
+    });
+  }
+  portalBaseline = { title: st.title || "", message: st.message || "", template: st.template || "signin" };
   if (!portalReady) {
     document.getElementById("portal-title").value = portalBaseline.title;
     document.getElementById("portal-message").value = portalBaseline.message;
+    sel.value = portalBaseline.template;
     updatePortalPreview(); portalReady = true;
   }
   updatePortalForm(locked, !!st.running, true);
@@ -1457,15 +1501,17 @@ function renderPortal(r) {
 function revertPortal() {
   document.getElementById("portal-title").value = portalBaseline.title || "";
   document.getElementById("portal-message").value = portalBaseline.message || "";
+  document.getElementById("portal-template").value = portalBaseline.template || "signin";
   updatePortalPreview(); toast("Reverted to the saved page", "ok");
 }
 async function savePortal(btn) {
   const title = document.getElementById("portal-title").value;
   const message = document.getElementById("portal-message").value;
+  const template = portalTemplate();
   if (btn) btn.disabled = true;
   toast("Saving the portal page…", "pending");
-  const r = await api("module.configure", { name:"portal", title, message });
-  if (r.ok) { toast("Portal page saved", "ok"); portalBaseline = { title, message }; }
+  const r = await api("module.configure", { name:"portal", title, message, template });
+  if (r.ok) { toast("Portal page saved", "ok"); portalBaseline = { title, message, template }; }
   else if (r.auth) { toast("Unlock required to edit the portal", "err"); clearToken(); updateLock(); }
   else toast("Portal: " + (r.error || "refused"), "err");
   refreshAll();
@@ -1898,6 +1944,7 @@ document.getElementById("portal-save").addEventListener("click", function () { s
 document.getElementById("portal-revert").addEventListener("click", revertPortal);
 document.getElementById("portal-title").addEventListener("input", updatePortalPreview);
 document.getElementById("portal-message").addEventListener("input", updatePortalPreview);
+document.getElementById("portal-template").addEventListener("change", updatePortalPreview);
 document.getElementById("report-generate").addEventListener("click", function () { generateReport(this); });
 document.getElementById("report-download").addEventListener("click", downloadReport);
 document.getElementById("report-copy").addEventListener("click", copyReport);
