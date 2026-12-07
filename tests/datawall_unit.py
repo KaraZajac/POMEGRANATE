@@ -225,6 +225,16 @@ def main():
           and all(e["event"] == "datawall.observe" for e in m.core.events)
           and "cookie" not in m.core.events[0])
 
+        # the optional pcap tee is off by default and configurable on
+        c("the pcap tee is off by default and status reports it",
+          m._pcap is False and m.status()["pcap"] is False
+          and m.status()["pcap_packets"] == 0)
+        m.configure(pcap="on")
+        c("configure --pcap on arms the raw-frame tee",
+          m._pcap is True and m.status()["pcap"] is True)
+        m.configure(pcap="off")
+        c("configure --pcap off disarms it", m._pcap is False)
+
     print(f"{'PASS' if not c.failed else 'FAIL'}: {c.failed} failed")
     return 1 if c.failed else 0
 

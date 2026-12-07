@@ -30,7 +30,7 @@ import threading
 import time
 from collections import deque
 
-from . import portal, wired
+from . import pcap, portal, wired
 from .module import Module, ModuleError, audit_wifi, register
 
 ETH_P_ALL = 3
@@ -238,14 +238,19 @@ class DataWall(Module):
         self._counts = {"dns": 0, "http": 0, "tls": 0}
         self._clients = {}             # client MAC -> observation count
         self._total = 0
+        self._pcap = False             # also tee raw frames to a .pcap?
+        self._pcap_writer = None
 
     # --- lifecycle -----------------------------------------------------
 
-    def configure(self, iface=None):
+    def configure(self, iface=None, pcap=None):
         if self._running:
             raise ModuleError("datawall: configure it before starting it")
         if iface is not None:
             self._iface = str(iface)
+        if pcap is not None:
+            self._pcap = (pcap.lower() not in ("0", "false", "no", "off")
+                          if isinstance(pcap, str) else bool(pcap))
 
     def start(self):
         if self._running:
@@ -264,8 +269,17 @@ class DataWall(Module):
             raise ModuleError(f"datawall: cannot watch {iface}: {e}")
         self._iface = iface
         self._sock = s
-        self._stop.clear()
+        self._pcap_writer = None
         self._error = None
+        if self._pcap:
+            capdir = os.path.join(self.core.state_dir, "captures")
+            try:
+                os.makedirs(capdir, exist_ok=True)
+                self._pcap_writer = pcap.Writer(
+                    os.path.join(capdir, "datawall.pcap"))
+            except OSError as e:
+                self._error = f"pcap: {e}"       # capture still runs without it
+        self._stop.clear()
         self._thread = threading.Thread(target=self._reader, daemon=True)
         self._running = True
         self._thread.start()
@@ -279,6 +293,8 @@ class DataWall(Module):
                 self._sock.close()
             except OSError:
                 pass
+        if self._pcap_writer is not None:
+            self._pcap_writer.close()
         self._sock = None
         self._thread = None
         self._running = False
@@ -296,6 +312,11 @@ class DataWall(Module):
                 continue
             except OSError:
                 break
+            if self._pcap_writer is not None:        # tee the raw frame to .pcap
+                try:
+                    self._pcap_writer.write(pkt)
+                except (OSError, ValueError):
+                    pass
             try:
                 obs = observe(pkt)
             except Exception:                        # noqa: BLE001 — never die
@@ -332,11 +353,15 @@ class DataWall(Module):
 
     def status(self):
         capfile = os.path.join(self.core.state_dir, "captures", "datawall.jsonl")
+        w = self._pcap_writer
         return {
             "iface": self._iface, "running": self._running,
             "total": self._total, "counts": dict(self._counts),
             "clients": len(self._clients),
             "recent": self.recent(50),
             "file": capfile if self._total else None,
+            "pcap": self._pcap,
+            "pcap_file": w.path if w is not None else None,
+            "pcap_packets": w.packets if w is not None else 0,
             "error": self._error,
         }

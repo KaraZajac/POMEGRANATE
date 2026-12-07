@@ -268,6 +268,11 @@ POMEGRANATE's own parsers.
   running counts (by kind and by client) and the recent observations. Being
   receive-only, it is not behind the transmit gate — like handshake capture, it
   records what already crosses an interface an authorized engagement brought up.
+- **A pcap export** rides the same socket: `configure datawall --pcap on` tees
+  every raw frame to `<state>/captures/datawall.pcap` (classic libpcap, Ethernet
+  link type) for the operator to open in Wireshark/tcpdump — the full client
+  zone, not just the cleartext the wall parses. The writer (`pomegranate/pcap.py`)
+  is a pure, byte-exact libpcap encoder.
 
 ### Increment 9 — active client recon (a scoped TCP connect scan)
 
@@ -379,6 +384,7 @@ python3 tests/deauth_unit.py    # the frames it builds, and the scope gate
 python3 tests/capture_unit.py   # the EAPOL parser, the 22000 lines, the collector
 python3 tests/portal_unit.py    # the DNS responder, the sign-in page, credential capture
 python3 tests/datawall_unit.py  # the IPv4/TCP/UDP/HTTP/DNS/TLS-SNI parsers and the trust split
+python3 tests/pcap_unit.py      # the libpcap writer (header, records, snaplen, round-trip)
 python3 tests/clientscan_unit.py # the connect sweep (loopback) and the transmit-gate enforcement
 python3 tests/tracker_unit.py   # the RSSI filter, the rolling stats and the warmer/colder trend
 python3 tests/dhcp_unit.py      # the packet codec, the lease pool, a DISCOVER->ACK round-trip

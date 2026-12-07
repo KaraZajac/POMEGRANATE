@@ -184,6 +184,9 @@ def _print(cmd, resp):
               + f"  from {st.get('clients', 0)} clients")
         if st.get("file"):
             print(f"  file: {st['file']}")
+        if st.get("pcap"):
+            print(f"  pcap: {st.get('pcap_packets', 0)} frames"
+                  + (f" -> {st['pcap_file']}" if st.get("pcap_file") else " (armed)"))
         for o in resp.get("recent", []):
             where = o.get("url") or o.get("host") or o.get("server") or "?"
             extra = "  [cookie]" if o.get("cookie") else ""
@@ -571,6 +574,8 @@ def _request(args):
                 kw["ports"] = args.ports
             if args.timeout is not None:
                 kw["timeout"] = args.timeout
+            if args.pcap is not None:
+                kw["pcap"] = args.pcap
             if args.pool_start is not None:
                 kw["pool_start"] = args.pool_start
             if args.pool_end is not None:
@@ -685,6 +690,9 @@ def _build_parser():
                     help="configure (clientscan): ports to scan, comma-separated")
     md.add_argument("--timeout", type=float,
                     help="configure (clientscan): per-port connect timeout (s)")
+    md.add_argument("--pcap",
+                    help="configure (datawall): tee raw frames to a .pcap "
+                         "(on/off)")
     md.add_argument("--pool-start", dest="pool_start",
                     help="configure (dhcp): first address to hand out")
     md.add_argument("--pool-end", dest="pool_end",

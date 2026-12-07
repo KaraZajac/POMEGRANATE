@@ -1713,7 +1713,8 @@ function renderDataWall(r) {
   const recent = dw.recent || st.recent || [];
   count.textContent = total || "";
   navc.textContent = total || "";
-  note.textContent = st.running ? "Newest first" : "Module stopped";
+  const pcapNote = st.pcap ? (" · pcap " + (st.pcap_packets || 0) + " frames") : "";
+  note.textContent = (st.running ? "Newest first" : "Module stopped") + pcapNote;
   if (!recent.length) {
     host.appendChild(muted(st.running
       ? "No cleartext seen yet — waiting for a landed client."
