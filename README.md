@@ -157,8 +157,10 @@ against a real transition AP; the rogue-AP land-and-MITM flow is proven over the
 IP clients routed out through the uplink. Riding that flow is the **data wall** — receive-only, it
 reads a landed client's cleartext off the AP interface (the domains it looks up, the HTTPS hosts it
 reaches by TLS SNI, and plain-HTTP URLs, cookies and POST bodies), with the plaintext kept as
-on-device evidence and only a redacted summary reaching the live view and the log. See
-[docs/RED.md](docs/RED.md).
+on-device evidence and only a redacted summary reaching the live view and the log. Its active
+counterpart is the **client scanner** — a scope-gated, nmap-style TCP connect sweep of the landed
+clients that reports each one's open ports by service; being a transmitter, every target passes
+the core's transmit gate before a socket opens. See [docs/RED.md](docs/RED.md).
 
 **M5 — the blue side — is done.** The first blue module, the **evil-twin /
 rogue-access-point detector** (`apwatch`), reasons over the very same recon

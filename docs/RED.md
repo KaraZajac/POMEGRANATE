@@ -269,6 +269,28 @@ POMEGRANATE's own parsers.
   receive-only, it is not behind the transmit gate — like handshake capture, it
   records what already crosses an interface an authorized engagement brought up.
 
+### Increment 9 — active client recon (a scoped TCP connect scan)
+
+The data wall watches a client passively; this is the active counterpart — what
+does a landed client *expose*? The **client scanner** does the nmap-style sweep
+with the standard library: a TCP connect to a focused set of common ports (ssh,
+smb, http, rdp, vnc, …) per client, and the ports that answer are the finding.
+
+- **It transmits**, so it is behind the gate. Unlike the data wall this module
+  sends packets *to* a client, so every target passes the core's one transmit
+  chokepoint (`authorize_transmit("net", ip)`) before a single socket opens:
+  there must be an active engagement that may transmit, and the target IP must be
+  in scope (a `net` rule covering the client subnet). A target the scope refuses
+  is recorded `refused` and never scanned; a scanned target's open ports go to
+  the engagement log and the evidence file (`<state>/captures/clientscan.jsonl`).
+- **The scan** (`pomegranate/clientscan.py`): `scan_host(ip, ports)` is a pure,
+  loopback-testable connect sweep; the module wraps it in a worker thread so the
+  API stays live while a sweep runs, and defaults its targets to the DHCP module's
+  current leases (the landed clients) when the operator names none. `side: red`,
+  `transmits: true`. Drive it with `pomctl module configure clientscan --targets
+  10.42.0.50,10.42.0.51 --ports 22,80,443` then `module start clientscan`;
+  `pomctl clientscan` prints each client's open ports (by service name).
+
 ## Running it
 
 ```
@@ -300,6 +322,11 @@ bin/pomctl portal                                  # the captures: username + ha
 bin/pomctl module start datawall                   # watches the AP interface
 bin/pomctl datawall                                # domains, URLs, HTTPS hosts; cookie/body only in the evidence file
 
+# active client recon — a scoped TCP connect scan of landed clients (transmits)
+bin/pomctl module configure clientscan --targets 10.42.0.100,10.42.0.101 --ports 22,80,443,445,3389
+bin/pomctl module start clientscan                 # each target must be in scope (a net rule)
+bin/pomctl clientscan                              # each client's open ports, by service
+
 # DHCP, so an associated client gets an address pointed at the device (lands it
 # on the portal). Share the portal's subnet; the firewall admits + redirects it.
 bin/pomctl module configure dhcp --address 10.42.0.1/24 --pool-start 10.42.0.100 --pool-end 10.42.0.200
@@ -327,6 +354,7 @@ python3 tests/deauth_unit.py    # the frames it builds, and the scope gate
 python3 tests/capture_unit.py   # the EAPOL parser, the 22000 lines, the collector
 python3 tests/portal_unit.py    # the DNS responder, the sign-in page, credential capture
 python3 tests/datawall_unit.py  # the IPv4/TCP/UDP/HTTP/DNS/TLS-SNI parsers and the trust split
+python3 tests/clientscan_unit.py # the connect sweep (loopback) and the transmit-gate enforcement
 python3 tests/dhcp_unit.py      # the packet codec, the lease pool, a DISCOVER->ACK round-trip
 python3 tests/firewall_unit.py  # the zone ruleset: the captive admit + redirect, isolation
 python3 tests/eap_unit.py       # the MSCHAPv2 engine (RFC 2759), the crack lines, the collector

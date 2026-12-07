@@ -189,6 +189,24 @@ def _print(cmd, resp):
             extra = "  [cookie]" if o.get("cookie") else ""
             print(f"  {o.get('ts', '')}  {o.get('client', '?')}  "
                   f"{o.get('kind', '?'):4} {where}{extra}")
+    elif cmd == "clientscan":
+        st = resp.get("status", {})
+        pr = st.get("progress", {})
+        print(f"clientscan: {'running' if st.get('running') else 'idle'}"
+              + f"  {pr.get('done', 0)}/{pr.get('total', 0)} targets"
+              + f"  ports {len(st.get('ports', []))}")
+        if st.get("file"):
+            print(f"  file: {st['file']}")
+        for r in st.get("results", []):
+            if r.get("state") == "refused":
+                print(f"  {r['ip']:<15} refused ({r.get('reason', 'out of scope')})")
+            else:
+                op = r.get("open", [])
+                if op:
+                    svc = ", ".join(f"{o['port']}" + (f"/{o['service']}" if o.get("service") else "") for o in op)
+                    print(f"  {r['ip']:<15} open: {svc}")
+                else:
+                    print(f"  {r['ip']:<15} no open ports")
     elif cmd == "dhcp":
         st = resp.get("status", {})
         print(f"dhcp: {'running' if st.get('running') else 'stopped'}"
@@ -483,6 +501,8 @@ def _request(args):
         return "portal", {}
     if c == "datawall":
         return "datawall", {}
+    if c == "clientscan":
+        return "clientscan", {}
     if c == "dhcp":
         return "dhcp", {}
     if c == "eviltwin":
@@ -524,6 +544,12 @@ def _request(args):
                 kw["message"] = args.message
             if args.template is not None:
                 kw["template"] = args.template
+            if args.targets is not None:
+                kw["targets"] = args.targets
+            if args.ports is not None:
+                kw["ports"] = args.ports
+            if args.timeout is not None:
+                kw["timeout"] = args.timeout
             if args.pool_start is not None:
                 kw["pool_start"] = args.pool_start
             if args.pool_end is not None:
@@ -586,6 +612,8 @@ def _build_parser():
     sub.add_parser("portal", help="the captive/evil portal and its captures")
     sub.add_parser("datawall",
                    help="the data wall: landed clients' cleartext (DNS/HTTP/TLS)")
+    sub.add_parser("clientscan",
+                   help="active client recon: a TCP connect scan of landed clients")
     sub.add_parser("dhcp", help="the DHCP server for the rogue AP's clients")
     sub.add_parser("eviltwin",
                    help="the enterprise (802.1X/EAP) evil twin and its captures")
@@ -626,6 +654,12 @@ def _build_parser():
     md.add_argument("--template",
                     choices=["signin", "email", "voucher", "update", "terms"],
                     help="configure (portal): the sign-in page template")
+    md.add_argument("--targets",
+                    help="configure (clientscan): client IPs to scan, comma-separated")
+    md.add_argument("--ports",
+                    help="configure (clientscan): ports to scan, comma-separated")
+    md.add_argument("--timeout", type=float,
+                    help="configure (clientscan): per-port connect timeout (s)")
     md.add_argument("--pool-start", dest="pool_start",
                     help="configure (dhcp): first address to hand out")
     md.add_argument("--pool-end", dest="pool_end",

@@ -40,6 +40,7 @@ from . import apwatch as _apwatch        # noqa: F401 (registers the module)
 from . import blescan as _blescan        # noqa: F401 (registers the module)
 from . import bridge as _bridge          # noqa: F401 (registers the module)
 from . import capture as _capture        # noqa: F401 (registers the module)
+from . import clientscan as _clientscan  # noqa: F401 (registers the module)
 from . import datawall as _datawall      # noqa: F401 (registers the module)
 from . import deauth as _deauth          # noqa: F401 (registers the module)
 from . import deauthwatch as _deauthwatch  # noqa: F401 (registers the module)
@@ -264,6 +265,12 @@ class Daemon:
         except (TypeError, ValueError):
             limit = 50
         return {"ok": True, "status": d.status(), "recent": d.recent(limit)}
+
+    def h_clientscan(self, req):
+        s = self._modules.get("clientscan")
+        if s is None:
+            return {"ok": False, "error": "clientscan not available"}
+        return {"ok": True, "status": s.status()}
 
     def h_eviltwin(self, req):
         e = self._modules.get("eviltwin")
@@ -653,6 +660,7 @@ class Daemon:
         "portal": h_portal,
         "dhcp": h_dhcp,
         "datawall": h_datawall,
+        "clientscan": h_clientscan,
         "eviltwin": h_eviltwin,
         "downgrade": h_downgrade,
         "apwatch": h_apwatch,
@@ -689,8 +697,8 @@ class Daemon:
                           "wigle", "pool", "ble", "plugins", "interfaces",
                           "modules", "module.status", "recon", "wired", "bridge",
                           "capture",
-                          "portal", "dhcp", "datawall", "eviltwin", "downgrade",
-                          "apwatch",
+                          "portal", "dhcp", "datawall", "clientscan",
+                          "eviltwin", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
                           "engagement.report", "engagement.terms",
                           "campaigns", "payloads", "c2", "scope.check"})
