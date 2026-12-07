@@ -633,6 +633,7 @@ details.ruleset .report-pre { border-top: 0; }
     <a class="nav-item" data-view="scope" href="#scope"><svg class="ic"><use href="#i-target"/></svg>Scope</a>
     <a class="nav-item" data-view="captures" href="#captures"><svg class="ic"><use href="#i-key"/></svg>Captures<span class="nav-count" id="nav-count-captures"></span></a>
     <a class="nav-item" data-view="datawall" href="#datawall"><svg class="ic"><use href="#i-activity"/></svg>Data wall<span class="nav-count" id="nav-count-datawall"></span></a>
+    <a class="nav-item" data-view="clientscan" href="#clientscan"><svg class="ic"><use href="#i-radar"/></svg>Client scan<span class="nav-count" id="nav-count-clientscan"></span></a>
     <a class="nav-item" data-view="report" href="#report"><svg class="ic"><use href="#i-file"/></svg>Report</a>
     <div class="nav-group">System</div>
     <a class="nav-item" data-view="settings" href="#settings"><svg class="ic"><use href="#i-sliders"/></svg>Settings</a>
@@ -862,6 +863,35 @@ details.ruleset .report-pre { border-top: 0; }
     </section>
   </section>
 
+  <section class="view" data-view="clientscan" id="view-clientscan">
+    <div class="page-head">
+      <div><h1>Client scan</h1><p>An in-scope TCP connect scan of landed clients &mdash; what each one exposes. A transmitter: every target passes the scope gate before a socket opens, so an out-of-scope client is refused, not scanned.</p></div>
+    </div>
+    <section class="panel">
+      <header class="panel-head">
+        <h2 class="panel-title"><svg class="ic"><use href="#i-radar"/></svg>Run a scan</h2>
+        <span class="panel-note" id="clientscan-state"></span>
+      </header>
+      <div class="panel-body">
+        <div class="form-row">
+          <label class="field grow"><span>Targets &mdash; client IPs, comma-separated</span>
+            <input id="clientscan-targets" autocomplete="off" spellcheck="false" placeholder="10.42.0.100, 10.42.0.101 &mdash; blank scans the DHCP leases"></label>
+          <label class="field w-180"><span>Ports</span>
+            <input id="clientscan-ports" autocomplete="off" spellcheck="false" placeholder="Default set"></label>
+          <div class="field-actions">
+            <button class="btn primary" id="clientscan-start"><svg class="ic"><use href="#i-play"/></svg>Scan</button>
+            <button class="btn danger" id="clientscan-stop"><svg class="ic"><use href="#i-stop"/></svg>Stop</button>
+          </div>
+        </div>
+        <p class="hint" id="clientscan-hint">Unlock to run a scan.</p>
+      </div>
+    </section>
+    <section class="panel">
+      <header class="panel-head"><h2 class="panel-title"><svg class="ic"><use href="#i-key"/></svg>Results <span class="count" id="clientscan-count"></span></h2></header>
+      <div class="panel-body flush" id="clientscan-results"><div class="muted">No scan yet.</div></div>
+    </section>
+  </section>
+
   <section class="view" data-view="report" id="view-report">
     <div class="page-head">
       <div><h1>Report</h1><p>The client deliverable, built by the core from the engagement log.</p></div>
@@ -1015,7 +1045,7 @@ details.ruleset .report-pre { border-top: 0; }
 // operator names) and operator text are always written with textContent.
 
 const OPS = ["status","engagement","modules","campaigns","recon","apwatch",
-             "deauthwatch","capture","portal","datawall","eviltwin",
+             "deauthwatch","capture","portal","datawall","clientscan","eviltwin",
              "engagement.log"];
 const SEV_ORDER = { high:3, medium:2, low:1, info:0 };
 const REFRESH_MS = 2500;
@@ -1654,6 +1684,79 @@ function renderDataWall(r) {
   host.appendChild(table(["Time", "Client", "Kind", "Destination", "Detail"], rows));
 }
 
+// --- client scan -----------------------------------------------------------
+function renderClientScan(r) {
+  const cs = r.clientscan || {};
+  const st = cs.ok === false ? null : (cs.status || null);
+  const locked = !getToken();
+  const start = document.getElementById("clientscan-start");
+  const stop = document.getElementById("clientscan-stop");
+  const hint = document.getElementById("clientscan-hint");
+  const state = document.getElementById("clientscan-state");
+  const host = document.getElementById("clientscan-results");
+  const count = document.getElementById("clientscan-count");
+  const navc = document.getElementById("nav-count-clientscan");
+  clear(host);
+  if (!st) {
+    start.disabled = stop.disabled = true;
+    hint.textContent = ""; state.textContent = ""; count.textContent = "";
+    navc.textContent = "";
+    host.appendChild(muted(cs.error || "Client scan unavailable."));
+    return;
+  }
+  const running = !!st.running, results = st.results || [], pr = st.progress || {};
+  start.disabled = locked || running;
+  stop.disabled = locked || !running;
+  hint.textContent = locked ? "Unlock to run a scan."
+    : "Each target must be in scope (a net rule) — an out-of-scope target is refused, not scanned.";
+  state.textContent = running ? ("scanning " + (pr.done || 0) + "/" + (pr.total || 0))
+    : (results.length ? "idle" : "");
+  const openCount = results.filter(x => x.state !== "refused" && (x.open || []).length).length;
+  count.textContent = results.length || "";
+  navc.textContent = openCount || "";
+  if (!results.length) { host.appendChild(muted(running ? "Scanning…" : "No scan yet.")); return; }
+  const rows = results.map(rr => {
+    let openCell, stateCell;
+    if (rr.state === "refused") {
+      stateCell = el("span", "sev medium", "refused");
+      openCell = el("span", "dim", rr.reason || "out of scope");
+    } else if ((rr.open || []).length) {
+      stateCell = {text:rr.open.length + " open"};
+      openCell = el("span");
+      rr.open.forEach(o => openCell.appendChild(
+        el("span", "dw-kind dw-http", o.port + (o.service ? "/" + o.service : ""))));
+    } else {
+      stateCell = {text:"clean", cls:"dim"};
+      openCell = el("span", "dim", "no open ports");
+    }
+    const when = (rr.scanned_at || "").replace("T", " ").replace("Z", "");
+    return [ {text:rr.ip, cls:"mono"}, stateCell, openCell, {text:when, cls:"mono dim"} ];
+  });
+  host.appendChild(table(["Client", "State", "Open ports", "Scanned"], rows));
+}
+async function startClientScan(btn) {
+  const targets = document.getElementById("clientscan-targets").value.trim();
+  const ports = document.getElementById("clientscan-ports").value.trim();
+  if (btn) btn.disabled = true;
+  toast("Starting the scan…", "pending");
+  const cfg = { name:"clientscan" };
+  if (targets) cfg.targets = targets;
+  if (ports) cfg.ports = ports;
+  let r = await api("module.configure", cfg);
+  if (r.ok) r = await api("module.start", { name:"clientscan" });
+  if (r.ok) toast("Scan started", "ok");
+  else if (r.auth) { toast("Unlock required to scan", "err"); clearToken(); updateLock(); }
+  else toast("Scan: " + (r.error || "refused"), "err");
+  refreshAll();
+}
+async function stopClientScan() {
+  const r = await api("module.stop", { name:"clientscan" });
+  if (r.ok) toast("Scan stopped", "ok");
+  else if (r.auth) { toast("Unlock required", "err"); clearToken(); updateLock(); }
+  else toast("Stop: " + (r.error || "failed"), "err");
+  refreshAll();
+}
+
 // --- report ----------------------------------------------------------------
 function renderReport(r) {
   const eng = (r.engagement || {}).engagement;
@@ -1931,7 +2034,7 @@ function render(r) {
   renderThreats(r); renderSystem(r); renderDashModules(r); renderActivity(r);
   renderModules(r); renderCampaigns(r); renderScope(r); renderPortal(r);
   renderAPs(r); renderStations(r); renderCaptures(r); renderDataWall(r);
-  renderReport(r); navCounts(r);
+  renderClientScan(r); renderReport(r); navCounts(r);
   lastUpdate = Date.now();
 }
 async function refreshAll() {
@@ -1981,8 +2084,9 @@ async function saveToken() {
 
 // --- client-side routing ---------------------------------------------------
 const VIEW_TITLE = { dashboard:"Dashboard", recon:"Recon", modules:"Modules",
-  captures:"Captures", datawall:"Data wall", campaigns:"Campaigns",
-  portal:"Portal page", scope:"Scope", report:"Report", settings:"Settings" };
+  captures:"Captures", datawall:"Data wall", clientscan:"Client scan",
+  campaigns:"Campaigns", portal:"Portal page", scope:"Scope", report:"Report",
+  settings:"Settings" };
 function showView(name) {
   if (!VIEW_TITLE[name]) name = "dashboard";
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.dataset.view === name));
@@ -2028,6 +2132,8 @@ document.getElementById("wigle-dl").addEventListener("click", function () { wigl
 document.getElementById("deliver-btn").addEventListener("click", function () { deliverReport(this); });
 document.getElementById("campaign-start").addEventListener("click", function () { startCampaign(this); });
 document.getElementById("campaign-stop").addEventListener("click", function () { stopCampaign(this); });
+document.getElementById("clientscan-start").addEventListener("click", function () { startClientScan(this); });
+document.getElementById("clientscan-stop").addEventListener("click", function () { stopClientScan(this); });
 document.getElementById("settings-reload").addEventListener("click", () => loadSettings(true));
 document.getElementById("set-access-btn").addEventListener("click", onUnlockClick);
 document.querySelectorAll("#theme-seg button").forEach(b => b.addEventListener("click", () => applyTheme(b.dataset.pref)));
