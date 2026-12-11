@@ -146,7 +146,24 @@ def main():
       and "37.331700, -122.032500" in gmd and "(manual)" in gmd
       and "[HQ]" in gmd, f"loc_in_md={'Site / position:' in gmd}")
 
-    print(f"{'PASS' if not c.failed else 'FAIL'}: {c.failed} failed, 10 checks")
+    # 11. a hostile air-/client-sourced value (an SSID an attacker named, a
+    #     submitted username) cannot forge a timeline line or inject active
+    #     content when the .md is rendered: control chars are stripped and the
+    #     Markdown / HTML metacharacters escaped. Reaches the timeline detail and
+    #     the capture tables — the two places air data lands in the report.
+    hostile = "Evil\n## Pwned <script>alert(1)</script> `x`"
+    hlog = [{"ts": "t1", "event": "transmit.authorized", "module": "rogueap",
+             "kind": "ssid", "value": hostile}]
+    hcaps = {"handshakes": [{"kind": "handshake", "essid": hostile, "hash": H}],
+             "portal": [], "eap": []}
+    hmd = report.to_markdown(report.build(eng, hlog, hcaps, version="v",
+                                          generated="g"))
+    c("a hostile SSID/username cannot forge a line or inject HTML in the report",
+      "<script>" not in hmd and "\n## Pwned" not in hmd
+      and "&lt;script&gt;" in hmd and "`x`" not in hmd,
+      hmd)
+
+    print(f"{'PASS' if not c.failed else 'FAIL'}: {c.failed} failed, 11 checks")
     return 1 if c.failed else 0
 
 

@@ -114,9 +114,23 @@ def build(engagement, log, captures, version="", generated="", location=None):
 
 # --- Markdown rendering (the downloadable deliverable) --------------------
 
-def _md_escape(s):
-    """escape the Markdown table-cell separator so a value can't break a row"""
-    return str(s).replace("|", "\\|")
+def _safe(s):
+    """neutralize an air-/client-sourced value for the report.
+
+    SSIDs and submitted usernames are attacker-controlled and reach the report
+    (the timeline details, the capture tables). Two things must not happen: a
+    crafted value must not forge a line or break a table row (the report is read
+    as plain text too — a raw newline in an SSID would split a timeline entry),
+    and it must not inject active content when the downloaded `.md` is rendered
+    to HTML or PDF for the client. So drop control characters and escape the
+    Markdown / HTML metacharacters. The web UI already renders every value with
+    textContent; this protects the deliverable everywhere else."""
+    s = "".join(c if (0x20 <= ord(c) < 0x7f) or ord(c) > 0xa0 else " "
+                for c in str(s))
+    for a, b in (("\\", "\\\\"), ("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"),
+                 ("|", "\\|"), ("`", "\\`")):
+        s = s.replace(a, b)
+    return s
 
 
 def _scope_lines(side):
@@ -131,7 +145,7 @@ def _table(headers, rows):
     out = ["| " + " | ".join(headers) + " |",
            "| " + " | ".join("---" for _ in headers) + " |"]
     for r in rows:
-        out.append("| " + " | ".join(_md_escape(c) for c in r) + " |")
+        out.append("| " + " | ".join(_safe(c) for c in r) + " |")
     return out
 
 
@@ -189,7 +203,7 @@ def to_markdown(report):
     L.append("## Timeline")
     if report["timeline"]:
         for t in report["timeline"]:
-            detail = f" — {t['detail']}" if t["detail"] else ""
+            detail = f" — {_safe(t['detail'])}" if t["detail"] else ""
             L.append(f"- `{t['ts']}` **{t['event']}**{detail}")
     else:
         L.append("_No events logged._")
