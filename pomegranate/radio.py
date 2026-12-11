@@ -8,6 +8,7 @@ drives ``iw`` (and ``ip``), rather than reimplementing it. It is the one place
 that creates and tears down a monitor interface, so recon (and later the AP-mode
 modules) do not each reinvent the dance.
 """
+import hashlib
 import os
 import shutil
 import subprocess
@@ -169,6 +170,35 @@ def channel_to_freq(channel):
     return None
 
 
+def ap_config(ssid, freq, security="open", psk=None):
+    """the wpa_supplicant AP-mode config for @ssid on @freq. Pure.
+
+    The SSID and the PSK are written as **hex**, never quoted. wpa_supplicant
+    accepts ``ssid=<hex>`` and ``psk=<hex>`` and this carries any bytes verbatim
+    — a real SSID may contain a quote, a space or non-ASCII (``Joe's "Cafe"``),
+    which the old ``ssid="..."`` form would break out of or inject a directive
+    through. For WPA2 the 256-bit PMK is derived here (PBKDF2-HMAC-SHA1, the
+    802.11i KDF) and written as hex, so the passphrase never has to be quoted
+    either. Raises OSError on a bad security or psk."""
+    ssid_b = ssid.encode() if isinstance(ssid, str) else bytes(ssid)
+    net = [f"ssid={ssid_b.hex()}", "mode=2", f"frequency={int(freq)}"]
+    if security == "open":
+        net.append("key_mgmt=NONE")
+    elif security == "wpa2":
+        if not psk:
+            raise OSError("wpa2 needs a psk")
+        psk_b = psk.encode() if isinstance(psk, str) else bytes(psk)
+        if not 8 <= len(psk_b) <= 63:
+            raise OSError("wpa2 psk must be 8-63 characters")
+        pmk = hashlib.pbkdf2_hmac("sha1", psk_b, ssid_b, 4096, 32)
+        net += ["key_mgmt=WPA-PSK", "proto=RSN", "pairwise=CCMP",
+                f"psk={pmk.hex()}"]
+    else:
+        raise OSError(f"unsupported security {security!r}")
+    return ("ctrl_interface=/run/wpa_supplicant\nnetwork={\n " +
+            "\n ".join(net) + "\n}\n")
+
+
 def ap_up(iface, ssid, channel, security="open", psk=None):
     """raise an access point on @iface with wpa_supplicant's AP mode (hostapd is
     not in the image; this is the native driver path). Returns @iface, or raises
@@ -176,17 +206,7 @@ def ap_up(iface, ssid, channel, security="open", psk=None):
     freq = channel_to_freq(channel)
     if not freq:
         raise OSError(f"unsupported channel {channel}")
-    net = [f'ssid="{ssid}"', "mode=2", f"frequency={freq}"]
-    if security == "open":
-        net.append("key_mgmt=NONE")
-    elif security == "wpa2":
-        if not psk:
-            raise OSError("wpa2 needs a psk")
-        net += ["key_mgmt=WPA-PSK", "proto=RSN", "pairwise=CCMP", f'psk="{psk}"']
-    else:
-        raise OSError(f"unsupported security {security!r}")
-    conf = ("ctrl_interface=/run/wpa_supplicant\nnetwork={\n " +
-            "\n ".join(net) + "\n}\n")
+    conf = ap_config(ssid, freq, security, psk)
 
     _run("rfkill", "unblock", "wifi")                   # best-effort
     _run("nmcli", "dev", "set", iface, "managed", "no")  # best-effort

@@ -12,12 +12,14 @@ transmit, or when the SSID is out of scope; and the gate (`authorize_transmit`,
 the core's one chokepoint) decides correctly and logs an authorized transmit.
 No emulator, no radio; under a second.
 """
+import hashlib
 import pathlib
 import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from pomegranate import daemon                         # noqa: E402
+from pomegranate import radio                           # noqa: E402
 from pomegranate.module import ModuleError            # noqa: E402
 
 
@@ -125,6 +127,26 @@ def main():
       "(and is logged); out-of-scope refuses",
       no_eng is False and empty is False and ok_in is True and out is False and
       logged, (no_eng, empty, ok_in, out, logged))
+
+    # 9. ap_config hex-encodes the SSID/PSK, so a quote / space / newline in a
+    #    real SSID cannot break the wpa_supplicant config or inject a directive
+    evil = 'Joe\'s "Cafe"\nnetwork={key_mgmt=NONE}'       # hostile/odd SSID bytes
+    conf = radio.ap_config(evil, 2437, "open")
+    c("ap_config hex-encodes the SSID — no raw quote/newline, one network block",
+      f"ssid={evil.encode().hex()}" in conf and '"' not in conf
+      and conf.count("network={") == 1 and conf.strip().endswith("}"),
+      conf)
+    wconf = radio.ap_config("CorpWiFi", 5180, "wpa2", psk="s3cr3t-pass")
+    pmk = hashlib.pbkdf2_hmac("sha1", b"s3cr3t-pass", b"CorpWiFi", 4096, 32).hex()
+    c("ap_config derives the WPA2 PMK as hex (the psk is never quoted)",
+      f"psk={pmk}" in wconf and 'psk="' not in wconf, wconf)
+    badpsk = 0
+    for p in ("short", "x" * 64):                        # < 8 and > 63 chars
+        try:
+            radio.ap_config("N", 2437, "wpa2", psk=p)
+        except OSError:
+            badpsk += 1
+    c("ap_config rejects a psk outside 8-63 characters", badpsk == 2, badpsk)
 
     print(f"{'PASS' if not c.failed else 'FAIL'}: {c.failed} failed")
     return 1 if c.failed else 0
