@@ -44,7 +44,14 @@ def available(state_dir):
 
 
 def load(state_dir, name):
-    """the text of payload @name, or raise OSError"""
+    """the text of payload @name, or raise OSError. @name must be a bare payload
+    name, as ``available()`` lists it — not a path. A separator, an absolute
+    path or a ``..`` is rejected, so a name from the gated API or (via the C2
+    agent's ``payload`` task) a remote server cannot escape the payloads dir and
+    read an arbitrary ``.payload`` file."""
+    name = str(name)
+    if name in ("", ".", "..") or name != pathlib.Path(name).name:
+        raise OSError(f"invalid payload name: {name!r}")
     return (payload_dir(state_dir) / f"{name}.payload").read_text()
 
 

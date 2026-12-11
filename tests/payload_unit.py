@@ -87,7 +87,26 @@ def main():
         pdir = pathlib.Path(tmp) / "payloads"
         pdir.mkdir()
         (pdir / "ping.payload").write_text("ping\nWAIT 0\nping\n")
+        # a .payload file OUTSIDE the payloads dir: a traversal name must not
+        # reach it (the name can come from a remote C2's `payload` task)
+        (pathlib.Path(tmp) / "secret.payload").write_text("status\n")
         d = dmod.Daemon(sock=str(pathlib.Path(tmp) / "s.sock"), state_dir=tmp)
+
+        # load() confines the name to the payloads dir
+        legit = payload.load(tmp, "ping")
+        traversed = 0
+        for bad in ("../secret", "../../etc/hosts", "/etc/hosts", "..", "a/b"):
+            try:
+                payload.load(tmp, bad)
+            except OSError:
+                traversed += 1
+        c("payload.load reads a bare name but rejects any path/traversal name",
+          "ping" in legit and traversed == 5, f"rejected={traversed}/5")
+        tr = d.handle({"op": "payload.run", "name": "../secret"},
+                      authenticated=True)
+        c("payload.run refuses a traversal name (no file outside the dir)",
+          tr.get("ok") is False and "no such payload" in (tr.get("error") or ""),
+          f"tr={tr}")
 
         pls = d.handle({"op": "payloads"}, authenticated=False)
         c("payloads is an open op listing the on-device payloads",
