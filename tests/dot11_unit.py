@@ -142,6 +142,22 @@ def main():
     c("a runt frame (radiotap but no 802.11) fails closed",
       dot11.parse(rt()).ok is False)
 
+    # 11b. an extension (type 3) frame, or a corrupt FC byte, fails closed and
+    #      does NOT raise — a KeyError here would propagate out of sniff.frames()
+    #      and kill the recon thread, silently blinding apwatch/deauthwatch.
+    ext = dot11.parse(rt() + mh(0x000c, BC, CLIENT, AP))   # fc0=0x0c -> type 3
+    c("an extension/reserved frame type fails closed (no raise)",
+      ext.ok is False and ext.error == "unsupported frame type", repr(ext))
+    # every FC byte must be parseable without raising (all 256 type/subtype bits)
+    try:
+        raised = next((b for b in range(256)
+                       if dot11.parse(rt() + mh(b, BC, CLIENT, AP)) is None), -1)
+        swept_ok = raised == -1
+    except Exception as ex:                              # noqa: BLE001 (the test)
+        swept_ok = False
+        raised = repr(ex)
+    c("no first-FC-byte value raises in parse()", swept_ok, raised)
+
     # 12. frequency / band helpers
     c("freq_to_channel: 2.4, 5 and 6 GHz",
       dot11.freq_to_channel(2412) == 1 and dot11.freq_to_channel(2437) == 6 and

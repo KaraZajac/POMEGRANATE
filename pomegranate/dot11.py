@@ -355,7 +355,12 @@ def parse(buf):
     f.more_frag = bool(flags & 0x04)
     f.retry = bool(flags & 0x08)
     f.protected = bool(flags & 0x40)
-    table = {MGMT: _MGMT, CTRL: _CTRL, DATA: _DATA}[f.type]
+    table = {MGMT: _MGMT, CTRL: _CTRL, DATA: _DATA}.get(f.type)
+    if table is None:                   # type 3 = extension (802.11ad/ah), or a
+        f.error = "unsupported frame type"   # corrupt FC byte on a noisy channel:
+        return f                        # do not decode, and never raise — a
+        # monitor hears reserved types and garbage, and the contract above is
+        # that such a frame yields ok=False, not an exception that kills recon.
     f.category = {MGMT: "mgmt", CTRL: "ctrl", DATA: "data"}[f.type]
     f.name = table.get(f.subtype, f"{f.category}-{f.subtype}")
 
