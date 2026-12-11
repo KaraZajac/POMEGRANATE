@@ -786,6 +786,7 @@ class Daemon:
         self._rebuild_firewall()
         self._rebuild_uplink()
         self._rebind_http()
+        self.location.start_gnss()          # poll the serial GNSS in the background
         sys.stderr.write(f"pomegranated {__version__} listening on "
                          f"{self.sock}\n")
         sys.stderr.flush()
@@ -830,6 +831,7 @@ class Daemon:
                 pass
 
     def _cleanup(self):
+        self.location.stop_gnss()               # stop the background GNSS poller
         for m in self._modules.values():        # stop work, hand radios back
             try:
                 if m.running():

@@ -55,8 +55,8 @@ correctness property (see [ENGAGEMENT.md](ENGAGEMENT.md)).
   transmitting module must pass — no authorization reference, an empty allow-scope, or a
   passed end time each fails closed.
 - **The log** (`pomegranate/engagementlog.py`): append-only, one JSON object per line, each
-  stamped with a wall-clock and a monotonic time, and a device position (the modem's GNSS when
-  present, or a manual site fix set with `set-location`). The engagement opening and close and
+  stamped with a wall-clock and a monotonic time, and a device position (a live GNSS fix read
+  off a serial NMEA source, or a manual site fix set with `set-location`). The engagement opening and close and
   every scope edit are recorded now; module
   actions and captures join them as those land. It is the evidence trail the report is built
   from.
@@ -208,6 +208,9 @@ library only; each device is torn down afterwards unless you pass `--keep`.
 ## Next
 
 - Fill in the log: module starts and stops, every transmit and target, captures by content
-  hash. The position stamp is **wired** — every entry carries the device position (a manual
-  site fix via `set-location`, or the modem's GNSS when present); reading a live GNSS fix off
-  the 5G modem is the one remaining piece.
+  hash. The position stamp is **wired end to end** — every entry carries the device position:
+  a manual site fix via `set-location`, or a live **GNSS** fix read off a serial NMEA source
+  (the 5G modem's GNSS, a `/dev/gnss*` node, or a USB puck pointed at by
+  `$POMEGRANATE_GNSS_DEV`). A background poller reads NMEA (GGA/RMC) on an interval and caches
+  the latest fix, so stamping a log entry never blocks on the serial line; a fix older than
+  30 s is treated as stale (`location.py`).

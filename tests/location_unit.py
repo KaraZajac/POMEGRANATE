@@ -15,6 +15,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from pomegranate import daemon as dmod                # noqa: E402
@@ -114,6 +115,62 @@ def main():
           cl["ok"] and cl["position"] is None, f"cl={cl}")
         st = d.handle({"op": "status"}, authenticated=False)
         c("status carries the position field", "position" in st, f"st_keys={sorted(st)}")
+
+    # 6. the NMEA parser (the real GNSS source: modem, /dev/gnss, or a USB puck)
+    def nmea(body):                             # body -> "$body*HH" with checksum
+        cs = 0
+        for ch in body:
+            cs ^= ord(ch)
+        return f"${body}*{cs:02X}"
+    gga = nmea("GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,")
+    fix = loc.parse_nmea(gga)
+    c("parse_nmea reads a GGA fix (lat/lon from ddmm.mmmm, altitude, sats)",
+      fix and abs(fix["lat"] - 48.1173) < 1e-3 and abs(fix["lon"] - 11.5167) < 1e-3
+      and fix["alt"] == 545.4 and fix["sats"] == 8, f"fix={fix}")
+    rmc = nmea("GNRMC,123519,A,4807.038,S,01131.000,W,022.4,084.4,230394,003.1,W")
+    south = loc.parse_nmea(rmc)
+    c("parse_nmea reads an RMC fix and signs S/W hemispheres negative",
+      south and south["lat"] < 0 and south["lon"] < 0
+      and abs(south["lat"] + 48.1173) < 1e-3, f"south={south}")
+    c("a bad NMEA checksum is rejected (no fix from corrupt line)",
+      loc.nmea_checksum_ok(gga) is True
+      and loc.parse_nmea(gga[:-2] + "00") is None)
+    c("a no-fix GGA (quality 0) and garbage yield no fix",
+      loc.parse_nmea(nmea("GPGGA,,,,,,0,00,,,M,,M,,")) is None
+      and loc.parse_nmea("not nmea at all") is None)
+    c("an RMC with status V (void) is not a fix",
+      loc.parse_nmea(nmea("GPRMC,123519,V,4807.038,N,01131.000,E,0,0,230394,,"))
+      is None)
+
+    # 6b. discovery honours an explicit device and does not blindly probe ttys
+    os.environ["POMEGRANATE_GNSS_DEV"] = "/dev/ttyACM9"
+    cands = loc.discover_gnss()
+    c("discover_gnss puts the explicit device first and never auto-globs ttyACM/USB",
+      cands and cands[0] == "/dev/ttyACM9"
+      and not any("ttyACM" in d or "ttyUSB" in d for d in cands[1:]), cands)
+    os.environ.pop("POMEGRANATE_GNSS_DEV", None)
+
+    # 7. the background-cached GNSS fix: fresh wins, stale is dropped
+    L2 = loc.Location()
+    with L2._lock:
+        L2._fix, L2._fix_mono = {"lat": 10.0, "lon": 20.0, "alt": 5.0}, \
+            time.monotonic()
+    cur = L2.current()
+    c("a fresh cached GNSS fix is reported (source=gnss)",
+      cur and cur["source"] == "gnss" and cur["lat"] == 10.0, f"cur={cur}")
+    with L2._lock:
+        L2._fix_mono = time.monotonic() - (loc._FIX_TTL + 5)   # age it out
+    c("a stale cached GNSS fix is dropped (falls through to manual/none)",
+      L2.current() is None and L2.gnss_available() is False)
+    L2.set_manual(1.0, 2.0)
+    with L2._lock:
+        L2._fix_mono = time.monotonic()         # fresh again
+    c("a fresh GNSS fix wins over a manual one",
+      L2.current()["source"] == "gnss")
+    os.environ["POMEGRANATE_GNSS"] = "60.0,30.0"
+    c("the env injection wins over the cached fix (tests / a bridge)",
+      abs(L2.current()["lat"] - 60.0) < 1e-9)
+    os.environ.pop("POMEGRANATE_GNSS", None)
 
     print(f"{'PASS' if not c.failed else 'FAIL'}: {c.failed} failed")
     return 1 if c.failed else 0

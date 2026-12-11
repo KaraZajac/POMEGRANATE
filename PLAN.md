@@ -54,9 +54,16 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       exists, and a default-route metric per uplink — wired before 5G before Wi-Fi — so the
       preferred live one carries the traffic and the kernel fails over on its own; owned by
       the core, rebuilt on a role change, reported by the `uplink` op.)
-- ◐ The engagement log: every action and capture, time- and (modem) position-stamped.
-      (Increment 2: the append-only, time-stamped log — the engagement opening/close and every
-      scope edit; module actions, captures and the GNSS position stamp fill in as those land.)
+- ☑ The engagement log: every action and capture, time- and position-stamped.
+      (Increment 2: the append-only, time-stamped log — the engagement opening/close, every
+      scope edit, module actions and captures. Increment 3: the position stamp is wired end to
+      end — every entry carries the device position, a manual site fix or a **live GNSS** fix
+      read off a serial NMEA source. `location.py` parses NMEA 0183 (GGA/RMC, checksum-verified)
+      and a background poller caches the latest fix so a log write never blocks on the serial
+      line; the source is the 5G modem's GNSS, a `/dev/gnss*` node, or a USB puck
+      (`$POMEGRANATE_GNSS_DEV`), with `POMEGRANATE_GNSS` injecting a fix for tests / a bridge.
+      Host-tested (`tests/location_unit.py`: the NMEA parser, the cache/staleness, the discovery
+      policy). Turning the modem's GNSS on over AT (`+QGPS`) is a one-shot out-of-band step.)
 
 ## M3: Recon (feeds red and blue) ☑
 - ☑ Monitor-mode survey across 2.4 / 5 / 6 GHz: access points, clients, probe requests, with
