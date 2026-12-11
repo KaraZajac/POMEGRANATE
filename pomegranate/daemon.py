@@ -70,6 +70,11 @@ class Daemon:
         self.token_path = os.path.join(state_dir, "token")
         self._http = []                 # (ip, server, thread) per mgmt address
         self._http_lock = threading.Lock()
+        # serialize state-changing ops: the HTTP transport is threaded
+        # (ThreadingHTTPServer) and the socket, campaign, payload and C2 runners
+        # all reach handle() on their own threads. Reentrant, because a write op
+        # (a campaign/payload step) can re-enter handle() on the same thread.
+        self._state_lock = threading.RLock()
         self._fw = {"available": firewall.available(), "applied": False,
                     "zones": {}, "error": None}
         self._up = {"available": uplink.available(), "applied": False,
@@ -714,15 +719,27 @@ class Daemon:
     def handle(self, req, authenticated=False):
         """dispatch one request. @authenticated is true for a Unix-socket peer
         (trusted by the socket's permissions) and for an HTTP caller bearing
-        the token; a gated op from anyone else is refused."""
+        the token; a gated op from anyone else is refused.
+
+        A state-changing op runs under ``_state_lock`` so the concurrent callers
+        (threaded HTTP, the socket loop, the campaign/payload/C2 runners) cannot
+        race: without it two ``module.start`` both pass the module's
+        ``running()`` check and double-start it (two monitor vifs on one radio),
+        and a start racing a stop leaves a radio half-configured. The open
+        (read-only) ops skip the lock, so the UIs' polling never waits behind a
+        write."""
         op = req.get("op")
         fn = self.HANDLERS.get(op)
         if fn is None:
             return {"ok": False, "error": f"unknown op: {op!r}"}
-        if op not in self.OPEN_OPS and not authenticated:
+        changes_state = op not in self.OPEN_OPS
+        if changes_state and not authenticated:
             return {"ok": False, "auth": True,
                     "error": "authentication required: this call changes state"}
         try:
+            if changes_state:
+                with self._state_lock:
+                    return fn(self, req)
             return fn(self, req)
         except Exception as e:                      # never crash on a request
             return {"ok": False, "error": f"{type(e).__name__}: {e}"}
