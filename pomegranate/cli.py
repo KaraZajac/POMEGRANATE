@@ -626,6 +626,12 @@ def _request(args):
                 kw["bridge"] = args.bridge
             if args.net is not None:
                 kw["net"] = args.net
+            if args.ssids is not None:
+                kw["ssids"] = args.ssids
+            if args.limit is not None:
+                kw["limit"] = args.limit
+            if args.threshold is not None:
+                kw["threshold"] = args.threshold
         return f"module.{args.action}", kw
     return "status", {}
 
@@ -749,6 +755,14 @@ def _build_parser():
                     help="configure (inline-bridge): the bridge name")
     md.add_argument("--net",
                     help="configure (inline-bridge): the target network (scope)")
+    md.add_argument("--ssids",
+                    help="configure (mana): SSIDs to beacon, comma-separated "
+                         "(default: recon's probe pool)")
+    md.add_argument("--limit", type=int,
+                    help="configure (mana): most SSIDs to beacon at once")
+    md.add_argument("--threshold", type=int,
+                    help="configure (manawatch): distinct SSIDs from one OUI "
+                         "that read as a MANA responder")
     sub.add_parser("bridge", help="the inline bridge (802.1X / NAC-bypass)")
     sub.add_parser("interfaces", aliases=["if"],
                    help="the interfaces and their roles")
