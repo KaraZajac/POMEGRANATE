@@ -31,6 +31,21 @@ def _octets(s):
     return [h[i:i + 2] for i in range(0, len(h), 2)]
 
 
+_MAC_SEP = re.compile(r"[\s:.\-]")
+
+
+def is_mac_entry(s):
+    """is @s a MAC or OUI prefix — 1–6 hex octets, with ``:`` ``.`` ``-`` or
+    whitespace as the separator? Used to reject a malformed ``bssid``/``client``
+    entry at add() time. Without this a stray non-hex character is silently
+    dropped by ``_octets`` and the entry *widens*: a typo'd ``02:gg:bb:cc:dd:ee``
+    becomes the 5-octet prefix ``02:bb:cc:dd:ee`` and matches 256 MACs instead
+    of one — a fail-dangerous silent broadening of scope, so it fails loud."""
+    h = _MAC_SEP.sub("", str(s))
+    return bool(h) and len(h) % 2 == 0 and len(h) <= 12 \
+        and all(c in "0123456789abcdefABCDEF" for c in h)
+
+
 def _match_mac(value, entry):
     """a full MAC matches itself; a shorter entry is an OUI/prefix match"""
     e, v = _octets(entry), _octets(value)
@@ -96,6 +111,10 @@ class Scope:
         if not value:
             raise ValueError("a scope entry cannot be empty")
         lst = self._list(listname, kind)
+        if kind in ("bssid", "client") and not is_mac_entry(value):
+            raise ValueError(
+                f"{kind} entry {value!r} is not a MAC or OUI prefix — expected "
+                f"1-6 hex octets, e.g. 02:aa:bb or 02:aa:bb:cc:dd:ee")
         if value not in lst:
             lst.append(value)
 

@@ -65,6 +65,25 @@ def main():
       s.decide("bssid", "02:aa:bb:11:22:33")[0] is True)
     c("a bad kind -> out", s.decide("bogus", "x")[0] is False)
 
+    # a malformed MAC entry fails loud at add() instead of silently widening:
+    # _octets would strip the non-hex 'gg' and leave a shorter, broader prefix
+    def _raises(fn):
+        try:
+            fn()
+            return False
+        except ValueError:
+            return True
+    c("a non-hex / wrong-length bssid|client entry is rejected",
+      _raises(lambda: Scope().add("allow", "bssid", "02:gg:bb"))
+      and _raises(lambda: Scope().add("deny", "client", "02:aa:b"))
+      and _raises(lambda: Scope().add("allow", "bssid", "02:aa:bb:cc:dd:ee:ff")))
+    oks = Scope()
+    oks.add("allow", "bssid", "02:aa:bb")               # OUI prefix
+    oks.add("allow", "client", "0011.2233.4455")        # dotted full MAC
+    c("a valid MAC / OUI entry is still accepted",
+      oks.allow["bssid"] == ["02:aa:bb"]
+      and oks.allow["client"] == ["0011.2233.4455"])
+
     # the engagement store
     with tempfile.TemporaryDirectory() as d:
         st = eng.Store(d)
