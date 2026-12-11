@@ -113,6 +113,29 @@ recon's channel-hopping samples a flood (the count is a floor, not the on-air
 rate); pinning recon to the flood's channel (`configure recon --channels N`) sees
 it in full.
 
+### Increment 4 — Karma/MANA-responder detection
+
+The blue pair of the red `mana` pool-beacon (and of any PineAP-style rogue). A
+device impersonating a *pool* of networks gives itself away by beaconing far more
+distinct SSIDs than a real access point ever would: a genuine AP — even a
+multi-SSID enterprise controller — advertises a handful of names from its vendor
+OUI; a Karma/MANA responder wears a whole probe pool at once.
+
+- **The heuristic** (`pomegranate/manadetect.py`, pure): `analyze(aps)` groups
+  recon's AP table by BSSID OUI and flags an OUI backing an abnormal number of
+  **distinct** SSIDs (`DEFAULT_THRESHOLD`, 5 — above a normal multi-SSID
+  deployment). It is **high** confidence when those BSSIDs are
+  **locally-administered** (a software responder spoofing MACs, which real
+  hardware's vendor OUI is not — exactly what `mana` produces), and **medium** for
+  a vendor OUI, where a large legitimate WLAN can also reach the bar, so the
+  operator judges. Genuine air — one SSID per BSSID — raises nothing, even with
+  the `02:` locally-administered beacon sources the emulator uses.
+- **The module** (`pomegranate/manawatch.py`): `side: blue`, no interface,
+  `transmits: false` — apwatch's / deauthwatch's twin. It sweeps recon's AP
+  picture on an interval, runs `analyze`, and logs each newly-seen responder once
+  as a `manawatch.alert`; `pomctl manawatch` returns the findings and the alerts.
+  `configure manawatch --threshold N` tunes the bar.
+
 ## Running it
 
 ```
@@ -122,6 +145,10 @@ bin/pomctl module start apwatch                    # watch the picture for twins
 bin/pomctl apwatch                                 # the findings, worst first, and the alerts
 bin/pomctl module configure apwatch --interval 5   # (before start) seconds between sweeps
 bin/pomctl module stop apwatch
+
+bin/pomctl module start manawatch                  # watch for a Karma/MANA responder (many SSIDs, one OUI)
+bin/pomctl manawatch                               # the responders found, worst first, and the alerts
+bin/pomctl module configure manawatch --threshold 5 # (before start) distinct SSIDs from one OUI that read as MANA
 ```
 
 With an engagement open, each newly-seen finding is written to the log as an
@@ -134,6 +161,8 @@ Fast host-side unit checks (no emulator, under a second):
 ```
 python3 tests/apwatch_unit.py   # the heuristics (no false positive on the real air;
                                 # open-twin / evil-twin / duplicate), and the sweep/alert logic
+python3 tests/manawatch_unit.py # the MANA-responder heuristic (LAA high, vendor medium, no
+                                # false positive on genuine air) and the sweep/alert logic
 ```
 
 And end to end against the emulator — it boots a Flipper One with the synthetic
@@ -161,12 +190,20 @@ python3 tests/deauthwatch_unit.py   # recon's deauth recording + the flood heuri
 python3 tests/deauthwatch_check.py  # two Flippers: red's flood caught by blue's deauthwatch
 ```
 
+And the MANA/Karma-responder detector against a real pool-beacon, over the air —
+red raises the `mana` pool on one Flipper while blue catches it on the other:
+
+```
+python3 tests/mana_check.py     # two Flippers: red beacons the pool, blue's manawatch catches the responder
+```
+
 Run each device check on its own. Needs a Flipper OS build in the emulator (its
 `scripts/fetch_os.py`). Standard library only.
 
 ## Next
 
-- **Karma / MANA and Pineapple-like behaviour**: an access point answering many
-  distinct directed probes, or probes for networks that do not exist.
 - **Alerts on the device's screen** (with the UIs, M6): the alert history the
   detectors already keep, surfaced on the panel.
+- **Karma/MANA refinements**: beyond the many-SSID-from-one-OUI tell (now caught
+  by `manawatch`), a responder that spoofs a vendor OUI, or one betrayed by
+  answering probes for networks that do not exist — more signal, higher cost.

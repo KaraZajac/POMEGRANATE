@@ -71,7 +71,7 @@ firmware stager states "Only WPA2 and WPA networks are supported," and WPA3 + 80
 | | Mark VII / Enterprise | Pager | **POMEGRANATE** |
 |---|---|---|---|
 | Recon / survey | ✓ | ✓ | ✓ (own radiotap + 802.11 parser; AP & station tables; probe / SSID pool) |
-| Rogue AP / Karma (SSID pool, beacon response, "impersonate all") | ✓ PineAP | ✓ 8th-gen PineAP | ✓ rogue AP + **Karma/MANA** (answers directed & broadcast probes); probe/SSID pool; **MITM "land" proven over the air** |
+| Rogue AP / Karma (SSID pool, beacon response, "impersonate all") | ✓ PineAP | ✓ 8th-gen PineAP | ✓ rogue AP (**MITM "land" proven over the air**) + **`mana` pool-beacon (Karma/MANA)** — beacons the probe/SSID pool, each name from its own BSSID, answers directed probes, **scope-gated per SSID** (fail-closed) |
 | Evil twin (PSK) | ✓ | ✓ | ✓ |
 | Handshake capture (hashcat 22000) | ✓ | ✓ | ✓ |
 | PMKID capture | ~ (CLI/community, not in GUI) | ✓ native | ✓ native |
@@ -88,7 +88,7 @@ firmware stager states "Only WPA2 and WPA networks are supported," and WPA3 + 80
 
 | | Mark VII / Enterprise / Pager | **POMEGRANATE** |
 |---|---|---|
-| **Blue / detection side** | ✗ none (red-only tools) | ✓ **evil-twin/rogue-AP detector (`apwatch`) and deauth-flood detector (`deauthwatch`)** — it detects the very attacks it (and the Pineapple) can run, over the same recon survey |
+| **Blue / detection side** | ✗ none (red-only tools) | ✓ **evil-twin/rogue-AP (`apwatch`), deauth-flood (`deauthwatch`) and Karma/MANA-responder (`manawatch`) detectors** — it detects the very attacks it (and the Pineapple) can run, over the same recon survey |
 | **Scope gating** | Allow/Deny filters on PineAP targeting | ✓ **engagement scope** (ssid/bssid/client/net/channel), **deny-wins, fail-closed** — a transmitting module asks the core once and cannot widen it |
 | Campaigns & automation | ✓ campaigns + DuckyScript payloads | ✓ **templated campaigns** + **on-device payloads** (scriptable automation) |
 | Evidence / reporting | Campaigns + JSON/HTML loot reports; Cloud C2 exfil | ✓ **append-only engagement log** → one **Markdown client report** (authorization + scope on the cover, timeline, captures by hash); same report from `pomctl report`, the panel and the web UI; optional **webhook deliver** to a collector |

@@ -316,6 +316,34 @@ the module is `side: both`, `transmits: false` (purely passive).
   --channel 36`, `module start tracker`, then `pomctl tracker` — a live RSSI
   readout with a strength bar and whether the target is getting closer.
 
+### Increment 11 — the MANA pool-beacon (Karma)
+
+PineAP's headline move is to raise not one network but *every* network the
+devices nearby are asking for, so a client probing for a remembered SSID finds
+it and associates. The **`mana`** module does that: a software access point on a
+monitor interface (the same `apframes` the enterprise twin uses) that beacons
+many SSIDs at once — drawn from recon's probe / SSID pool (`pool.py`) or an
+operator list — answers directed probes, and takes a client through association,
+so it lands exactly as it does behind the rogue AP.
+
+- **Scope-gated per SSID.** It transmits, so it passes the core's one chokepoint
+  — and once *per name*: `start` asks `authorize_transmit("ssid", s)` for each
+  candidate and beacons only the in-scope ones (the rest are reported `refused`).
+  "Impersonate all" is bounded to the engagement's scope, fail-closed — the
+  scoped, honest version of Karma. Each authorized SSID is logged as a
+  `transmit.authorized`.
+- **One device, many names.** Each SSID is beaconed from its own
+  locally-administered BSSID under one base OUI (`bssid_for`, deterministic), so
+  the set reads as a single device wearing many names — which is exactly the tell
+  the blue `manawatch` detector catches ([BLUE.md](BLUE.md)).
+- **The reality.** Modern clients mostly probe with no name and random MACs, so
+  the live pool is thin and classic Karma is largely dead; `mana` is strongest
+  against a legacy or misconfigured device that still reveals a preferred network.
+- **Drive it**: `pomctl module configure mana --channel 6 --ssids
+  Home,Cafe,Airport` (or omit `--ssids` to beacon recon's pool), `module start
+  mana`, then `pomctl mana` — the SSIDs beaconed (each with its BSSID), the
+  clients that have associated, and any names the scope refused.
+
 ## Running it
 
 ```
@@ -372,6 +400,12 @@ bin/pomctl eviltwin                                # captured identities + hashe
 # WPA3 transition-mode downgrade: which surveyed networks are downgrade-susceptible
 bin/pomctl module start recon                      # the survey feeds the finding
 bin/pomctl downgrade                               # the APs in WPA2/WPA3 transition mode (+ each AP's suite, AKMs, MFP)
+
+# MANA pool-beacon (Karma): raise every in-scope network clients ask for
+bin/pomctl scope-add allow ssid 'AIR-*'            # scope bounds which names may be beaconed
+bin/pomctl module configure mana --channel 6 --ssids AIR-HOME,AIR-CAFE,AIR-WORK
+bin/pomctl module start mana                       # beacons only the in-scope names (per-SSID gate)
+bin/pomctl mana                                    # the SSIDs beaconed, associated clients, refused names
 ```
 
 ## Testing it
@@ -387,6 +421,7 @@ python3 tests/datawall_unit.py  # the IPv4/TCP/UDP/HTTP/DNS/TLS-SNI parsers and 
 python3 tests/pcap_unit.py      # the libpcap writer (header, records, snaplen, round-trip)
 python3 tests/clientscan_unit.py # the connect sweep (loopback) and the transmit-gate enforcement
 python3 tests/tracker_unit.py   # the RSSI filter, the rolling stats and the warmer/colder trend
+python3 tests/mana_unit.py      # the MANA pool-beacon: the per-SSID transmit gate, selection, bssid_for
 python3 tests/dhcp_unit.py      # the packet codec, the lease pool, a DISCOVER->ACK round-trip
 python3 tests/firewall_unit.py  # the zone ruleset: the captive admit + redirect, isolation
 python3 tests/eap_unit.py       # the MSCHAPv2 engine (RFC 2759), the crack lines, the collector
@@ -405,9 +440,11 @@ python3 tests/portal_check.py   # the portal: DNS resolves all, the page serves,
 python3 tests/dhcp_check.py     # dhcp binds udp/67 on the radio, the firewall admits+redirects, a lease is handed out
 python3 tests/eviltwin_check.py # eviltwin: listed + scope-gated on the device, the EAP engine runs (RFC vector)
 python3 tests/downgrade_check.py # downgrade: recon classifies the real WPA2/WPA3 APs, a transition beacon is flagged
+python3 tests/mana_check.py     # two devices: red beacons the pool (a client lands), blue catches the responder
 ```
 
-Run the device checks one at a time (`capture_check` boots two). Needs a Flipper
+Run the device checks one at a time (`capture_check` and `mana_check` boot two).
+Needs a Flipper
 OS build in the emulator (its `scripts/fetch_os.py`). Standard library only.
 
 ## Next
