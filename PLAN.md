@@ -147,7 +147,14 @@ landed in FlipperOneEmu (BSD-3, public; bring-up logs 150–153). See `docs/EMUL
       deauth-flood detection — recon records the deauth/disassoc frames it hears per BSS over a
       window (`recon.DEAUTH_WINDOW`), and `deauthwatch` (blue, no radio) flags a flood as a high
       `deauth-flood`; proven over the air (red floods a BSS with the `deauth` module on one
-      Flipper, blue catches it on the other). Karma/MANA is the next increment.)
+      Flipper, blue catches it on the other). Increment 4: Karma/MANA-responder detection —
+      `manawatch` (blue, no radio) runs `manadetect` over recon's AP picture and flags a device
+      beaconing a *pool* of networks (an OUI backing an abnormal number of distinct SSIDs): high
+      when the BSSIDs are locally-administered (a software responder), medium for a vendor OUI (a
+      large legitimate multi-SSID WLAN can also reach the bar). It pairs with the red `mana`
+      pool-beacon below; the two-Flipper catch over the air is `tests/mana_check.py` (red beacons
+      the pool, blue's `recon` + `manawatch` catch one high `mana-responder`, logged) — written,
+      to run on an unloaded host (a two-device boot needs free CPU; host-verified meanwhile).)
 - ◐ Alerts on the device's screen; shares the recon picture with the red side.
       (The shared recon picture both sides read is in place — `Daemon.recon_picture()`, which
       `apwatch` reads without touching the radio — and the detector already keeps an alert
@@ -322,7 +329,7 @@ in a sensible order; the big/fuzzy ones get lightweight slices.
 - ☑ Report delivery: the gated `engagement.deliver` POSTs the report to a collector URL (`pomctl deliver`, a web-UI button).
 - ☑ Campaigns (`campaign.py`): templated automated runs (recon / blue-watch / assess) that drive the modules, dwell, then report/deliver; the open `campaigns` op + gated `campaign.start`/`stop`, `pomctl campaign-*`, and a web-UI control.
 - ☑ The live enterprise (802.1X/EAP) rogue AP. POMEGRANATE stands the WPA2-Enterprise AP itself, in software on a monitor interface — `apframes.py` builds the frames, the AP loop in `eviltwin.py` takes a client through association and runs 802.1X over EAPOL, and `eap.EapServer` drives the MSCHAPv2 exchange. Proven live on the emulator (`tests/eviltwin_check.py`): a `--client-eap mschapv2` client that does not validate the server authenticates against the twin and leaks a crackable MSCHAPv2, captured by identity + hash. A PEAP/TLS-tunnelled variant (terminating the tunnel to capture the inner MSCHAPv2) is a later refinement.
-- ◐ PineAP SSID pool (`pool.py`): the probe-pool intelligence (which SSIDs clients probe for, ranked by distinct clients) via the open `pool` op + `pomctl pool`, host-tested. Remaining: beaconing the whole pool at once (the rogue AP raising many BSSes) — transmit/emulator work; lower priority (classic Karma is mostly dead).
+- ☑ PineAP SSID pool. The probe-pool intelligence (`pool.py`: which SSIDs clients probe for, ranked by distinct clients) via the open `pool` op + `pomctl pool`. Beaconing the whole pool is now the `mana` module (side=red, needs audit, transmits): a software AP on a monitor interface (`apframes`) that beacons many SSIDs at once — from the pool or an operator list — each from its own locally-administered BSSID under one base OUI (`bssid_for`), answers directed probes and takes clients through association. Scope-gated at the core **per SSID** (`authorize_transmit`), so only the in-scope names are beaconed — "impersonate all" bounded to the engagement, fail-closed. Open `mana` op + `pomctl mana`; host-tested (`tests/mana_unit.py`: the per-SSID gate, selection, `bssid_for`). Its blue pair is `manawatch` (M5 increment 4). The two-Flipper over-the-air catch is `tests/mana_check.py` — red beacons the pool, the named-probing client (FlipperOneEmu's `--client-probe`) lands on the name it wanted, blue catches the responder — written and logically traced, to be run on an unloaded host (two concurrent device boots need free CPU). Modern clients mostly probe with no name, so the live pool is thin and classic Karma is largely dead — this is the scoped, honest version.
 - ☑ Fleet / remote management (`c2.py`): a bounded self-hosted C2 agent — beacon status, run only campaign/payload/report/stop tasks (each still through the gates); the open `c2` op + gated `c2.enroll`/`unenroll`, `pomctl c2*`. See [docs/FLEET.md](docs/FLEET.md).
 - ☑ A plugin / module ecosystem (`plugins.py`): drop a `Module` in `<state-dir>/plugins/` and the core loads it at startup like a built-in; the open `plugins` op, `pomctl plugins`, tolerant `module.build`. See [docs/PLUGINS.md](docs/PLUGINS.md).
 - ☑ On-device payloads / scripting (`payload.py`): operator-authored op-sequence scripts run through the gated API (WAIT, int/float/bool coercion); the open `payloads` op + gated `payload.run`/`stop`, `pomctl payload-*`. See [docs/PAYLOADS.md](docs/PAYLOADS.md).

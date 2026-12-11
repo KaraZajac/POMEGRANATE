@@ -8,10 +8,11 @@ already records each station's probe requests, so the pool is a pure view over
 recon's stations: the SSIDs probed, ranked by how many distinct clients want each,
 with the clients that asked.
 
-Beaconing the whole pool at once — advertising many SSIDs from the rogue AP so the
-fake networks appear in nearby devices' lists — is the **transmit-side follow-up**;
-it needs the rogue AP to raise more than one BSS, which is emulator / hardware
-work. This module is the host-testable half: the pool a rogue AP would draw from.
+Beaconing the whole pool at once — advertising many SSIDs so the fake networks
+appear in nearby devices' lists — is the **`mana` module** (mana.py), which draws
+its names from this pool (``pool_ssids``) or an operator list and raises them as a
+software AP, scope-gated per SSID. This module stays the host-testable read half:
+the pool a Karma/MANA beacon would draw from.
 """
 
 
