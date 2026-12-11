@@ -293,6 +293,34 @@ def _print(cmd, resp):
             srcs = ", ".join(f.get("sources", []))
             if srcs:
                 print(f"           sources: {srcs}")
+    elif cmd == "mana":
+        st = resp.get("status", {})
+        print(f"mana: {'running' if st.get('running') else 'stopped'}"
+              + f"  ch {st.get('channel')}"
+              + f"  beaconing {st.get('count', 0)} SSIDs "
+              + f"(from the {st.get('source')})"
+              + f"  clients {len(st.get('clients', []))}")
+        for b in st.get("beaconing", []):
+            print(f"  {b['bssid']}  {b['ssid']}")
+        for c in st.get("clients", []):
+            print(f"  client {c['client']} -> {c.get('ssid')}")
+        if st.get("refused"):
+            print(f"  refused (out of scope): {', '.join(st['refused'])}")
+        if st.get("error"):
+            print(f"  error: {st['error']}")
+    elif cmd == "manawatch":
+        st = resp.get("status", {})
+        print(f"manawatch: {'watching' if st.get('watching') else 'stopped'}"
+              + f"  swept {st.get('sweeps', 0)}x"
+              + f"  {st.get('access_points', 0)} APs"
+              + f"  findings {st.get('findings', 0)}")
+        fnd = resp.get("findings", [])
+        if not fnd:
+            print("  no Karma/MANA responder detected")
+        for f in fnd:
+            print(f"  [{f['severity'].upper():<6}] {f['kind']:<14} "
+                  f"OUI {f.get('oui')}  {f.get('count')} SSIDs")
+            print(f"           {f.get('detail', '')}")
     elif cmd == "modules":
         print(f"{'MODULE':<12} {'SIDE':<6} {'TX':<4} RUNNING")
         for m in resp["modules"]:
@@ -529,6 +557,10 @@ def _request(args):
         return "dhcp", {}
     if c == "eviltwin":
         return "eviltwin", {}
+    if c == "mana":
+        return "mana", {}
+    if c == "manawatch":
+        return "manawatch", {}
     if c == "downgrade":
         return "downgrade", {}
     if c == "apwatch":
@@ -645,6 +677,10 @@ def _build_parser():
     sub.add_parser("dhcp", help="the DHCP server for the rogue AP's clients")
     sub.add_parser("eviltwin",
                    help="the enterprise (802.1X/EAP) evil twin and its captures")
+    sub.add_parser("mana",
+                   help="red: the MANA pool-beacon (SSIDs beaconed, clients)")
+    sub.add_parser("manawatch",
+                   help="blue: detected Karma/MANA responders (one device, many SSIDs)")
     sub.add_parser("downgrade",
                    help="WPA3 transition-mode (downgrade-susceptible) networks")
     sub.add_parser("apwatch",

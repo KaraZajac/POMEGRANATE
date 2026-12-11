@@ -46,6 +46,8 @@ from . import deauth as _deauth          # noqa: F401 (registers the module)
 from . import deauthwatch as _deauthwatch  # noqa: F401 (registers the module)
 from . import dhcp as _dhcp              # noqa: F401 (registers the module)
 from . import eviltwin as _eviltwin      # noqa: F401 (registers the module)
+from . import mana as _mana              # noqa: F401 (registers the module)
+from . import manawatch as _manawatch    # noqa: F401 (registers the module)
 from . import portal as _portal          # noqa: F401 (registers the module)
 from . import recon as _recon            # noqa: F401 (registers the module)
 from . import rogueap as _rogueap        # noqa: F401 (registers the module)
@@ -289,6 +291,24 @@ class Daemon:
         if e is None:
             return {"ok": False, "error": "eviltwin not available"}
         return {"ok": True, "status": e.status(), "captures": e.captures()}
+
+    def h_mana(self, req):
+        """the red MANA pool-beacon module: the SSIDs it is beaconing (each from
+        its own BSSID), the clients that have associated, and any SSIDs the scope
+        refused."""
+        m = self._modules.get("mana")
+        if m is None:
+            return {"ok": False, "error": "mana not available"}
+        return {"ok": True, "status": m.status()}
+
+    def h_manawatch(self, req):
+        """the blue Karma/MANA-responder detector: its findings over recon's
+        current picture (an OUI beaconing a pool of SSIDs), and its alerts."""
+        g = self._modules.get("manawatch")
+        if g is None:
+            return {"ok": False, "error": "manawatch not available"}
+        return {"ok": True, "status": g.status(), "findings": g.findings(),
+                "alerts": g.alerts()}
 
     def h_downgrade(self, req):
         """the WPA3 transition-mode downgrade finding, derived from recon's
@@ -675,6 +695,8 @@ class Daemon:
         "clientscan": h_clientscan,
         "tracker": h_tracker,
         "eviltwin": h_eviltwin,
+        "mana": h_mana,
+        "manawatch": h_manawatch,
         "downgrade": h_downgrade,
         "apwatch": h_apwatch,
         "deauthwatch": h_deauthwatch,
@@ -711,7 +733,7 @@ class Daemon:
                           "modules", "module.status", "recon", "wired", "bridge",
                           "capture",
                           "portal", "dhcp", "datawall", "clientscan", "tracker",
-                          "eviltwin", "downgrade", "apwatch",
+                          "eviltwin", "mana", "manawatch", "downgrade", "apwatch",
                           "deauthwatch", "engagement", "engagement.log",
                           "engagement.report", "engagement.terms",
                           "campaigns", "payloads", "c2", "scope.check"})
