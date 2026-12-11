@@ -76,6 +76,28 @@ def parse_key(payload):
             "payload": payload, "key_info": key_info}
 
 
+_MIC_OFFSET = 4 + 77            # 802.1X header + the MIC's offset in the key body
+_MIC_LEN = 16
+
+
+def zero_mic(eapol):
+    """@eapol (an 802.1X EAPOL-Key frame) with its 16-byte Key-MIC zeroed.
+
+    The handshake MIC is HMAC(KCK, EAPOL-with-the-MIC-field-zeroed): the sender
+    zeroes the MIC field, computes the HMAC over the frame, then fills the MIC
+    in. A cracker must therefore hash the frame with the MIC zeroed. hashcat's
+    22000 loader does NOT zero it — it hashes the EAPOL field as given and
+    compares to the separate MIC field — so the generator must (hcxpcapngtool
+    does exactly this). If the EAPOL keeps its real MIC, the MIC is part of its
+    own preimage and no candidate, not even the right password, can ever match.
+    The Key-MIC sits at byte 81 of the frame (4-byte 802.1X header + offset 77
+    into the key body, where parse_key reads ``mic = k[77:93]``)."""
+    if len(eapol) < _MIC_OFFSET + _MIC_LEN:
+        return eapol
+    return (eapol[:_MIC_OFFSET] + b"\x00" * _MIC_LEN
+            + eapol[_MIC_OFFSET + _MIC_LEN:])
+
+
 def pmkid_of(key_data):
     """the RSN PMKID from an EAPOL-Key's key data, or None (zero PMKID = none)"""
     i = 0
@@ -141,7 +163,9 @@ class Collector:
                            line_pmkid(pmkid, ap, sta, self._essid(ap)))
         elif key["msg"] == 2:
             slot["m2_mic"] = key["mic"]
-            slot["m2_eapol"] = key["payload"]
+            # the 22000 EAPOL field must carry a zeroed Key-MIC (see zero_mic),
+            # or the handshake line cannot be cracked
+            slot["m2_eapol"] = zero_mic(key["payload"])
         if "anonce" in slot and "m2_mic" in slot:
             self._emit("handshake", ap, sta,
                        line_handshake(slot["m2_mic"], ap, sta, self._essid(ap),

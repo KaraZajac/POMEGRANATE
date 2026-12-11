@@ -128,6 +128,23 @@ def main():
       len(hs) == 1 and ANONCE.hex() in hs[0]["line"] and
       MIC.hex() in hs[0]["line"] and hs[0]["essid"] == SSID, hs)
 
+    # 6b. the handshake line's EAPOL field (field 8) MUST carry a zeroed Key-MIC.
+    #     hashcat recomputes the MIC as HMAC(KCK, EAPOL-with-MIC-zeroed) and does
+    #     NOT zero it itself, so a non-zeroed EAPOL is uncrackable even with the
+    #     right password. The real MIC still rides in its own field (field 3).
+    f8 = hs[0]["line"].split("*")
+    eapol_field = bytes.fromhex(f8[7])
+    c("the handshake EAPOL field has its 16-byte Key-MIC zeroed (crackable)",
+      len(eapol_field) >= 97 and eapol_field[81:97] == b"\x00" * 16,
+      eapol_field[81:97].hex())
+    c("the real MIC still rides in the 22000 MIC field (field 3)",
+      f8[2] == MIC.hex(), f8[2])
+    # the M2 frame as captured did carry a non-zero MIC: zero_mic must have acted
+    c("zero_mic zeroes the MIC in place and leaves the rest",
+      capture.zero_mic(b"\xAA" * 120)[81:97] == b"\x00" * 16 and
+      capture.zero_mic(b"\xAA" * 120)[:81] == b"\xAA" * 81 and
+      capture.zero_mic(b"\xAA" * 120)[97:] == b"\xAA" * 23, "zero_mic")
+
     # 7. de-duplication: feeding the same frames again adds nothing
     n = len(col.captures)
     for _ in range(3):
