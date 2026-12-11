@@ -163,6 +163,10 @@ def main():
       dot11.freq_to_channel(2412) == 1 and dot11.freq_to_channel(2437) == 6 and
       dot11.freq_to_channel(5180) == 36 and dot11.freq_to_channel(5955) == 1,
       (dot11.freq_to_channel(5955),))
+    c("freq_to_channel: a 6 GHz freq below channel 1 is None, never negative",
+      dot11.freq_to_channel(5925) is None and dot11.freq_to_channel(5950) is None
+      and dot11.freq_to_channel(5955) == 1,
+      (dot11.freq_to_channel(5925), dot11.freq_to_channel(5950)))
 
     # 13. ies() stops cleanly on a truncated element (no raise, no overrun)
     c("ies() stops cleanly on a truncated element",

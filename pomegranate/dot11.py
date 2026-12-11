@@ -124,8 +124,9 @@ def freq_to_channel(freq):
         return (freq - 2407) // 5
     if 5000 <= freq < 5900:
         return (freq - 5000) // 5
-    if 5925 <= freq <= 7125:                # 6 GHz
-        return (freq - 5950) // 5
+    if 5925 <= freq <= 7125:                # 6 GHz (channel 1 is 5955 MHz)
+        ch = (freq - 5950) // 5
+        return ch if ch >= 1 else None      # 5925–5954 is below channel 1
     return None
 
 
